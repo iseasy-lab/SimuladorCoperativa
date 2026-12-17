@@ -1,0 +1,179 @@
+/* =====================================================================
+   Guía de Ludo · HU-G02 «Registrar un contacto» (pages/accounts.html y pages/add-beneficiary.html)
+   Valores de Rin (spec-pantalla-02-contactos.md / valores-finales-len-hu02.md, hu02-v1) aprobados por Daniel
+   el 17 dic 2026. Base v12: mismos tokens --g-*, mismo globo, Ludo abajo a la derecha sin espejar.
+   Todo vive dentro de #guia-raiz, que se monta en <html> (fuera del body{zoom:.8} de css/estilos.css),
+   así que todos los px son px de pantalla. Sin animaciones infinitas: las barras del audio usan un
+   número finito de ciclos (--g-ondas-ciclos, lo calcula el JS según el largo del texto).
+   ===================================================================== */
+#guia-raiz {
+  /* --- color (iguales a v12) --- */
+  --g-primario: #023974;  --g-primario-hover: #012a55;  --g-primario-act: #011d3b;  --g-primario-suave: #e6f0f8;
+  --g-tinta: #1b2430;  --g-tinta-2: #374151;  --g-blanco: #ffffff;
+  --g-foco: #0a1f44;  --g-foco-hueco: #ffffff;
+  --g-aro: #023974;  --g-aro-aura: #ffd23f;  --g-velo: rgba(1, 29, 59, .65);
+  /* --- B2 nota aparte (nuevo) --- */
+  --g-nota-fondo: #eef4fa;  --g-nota-borde: #023974;  --g-nota-rotulo: #023974;
+  --g-nota-imp-fondo: #fff4e0;  --g-nota-imp-borde: #b45309;  --g-nota-imp-rotulo: #8a3c00;
+  --g-nota-raya: 6px;  --g-nota-radio: 12px;  --g-nota-pad: 12px 16px;
+  /* --- B1 audio (nuevo) --- */
+  --g-audio-alto: 48px;  --g-audio-radio: 24px;  --g-audio-icono: 24px;
+  /* --- B3 imagen de ejemplo (nuevo) --- */
+  --g-figura-borde: 2px;  --g-figura-radio: 12px;  --g-figura-alto-max: 190px;
+  /* --- tipografía: UN solo tamaño (A40) --- */
+  --g-fuente: 'Poppins', system-ui, -apple-system, 'Segoe UI', Arial, sans-serif;
+  --g-t-globo: 20px;
+  --g-boton-alto: 56px;
+  --g-sombra: 0 12px 32px rgba(2, 20, 45, .22);
+  /* --- esquina y globo (A34, A38, A42, A43, A50, A51) --- */
+  --g-ludo-ancho: 111px;  --g-ludo-alto: 96px;  --g-ludo-hueco: 3px;
+  --g-esquina-x: 88px;  --g-esquina-y: 16px;  --g-globo-aire: 24px;  --g-esquina-globo: 195px;
+  --g-globo-ancho: 400px;  --g-globo-radio: 20px;  --g-globo-borde: 3px;  --g-globo-pad: 20px 24px;
+  --g-globo-sombra: 0 0 0 2px #ffffff, 0 12px 32px rgba(2, 20, 45, .32);
+  --g-cola-derecha: 41px;
+  --g-mueve: 240ms;
+  --g-ease-mueve: cubic-bezier(.2, 0, 0, 1);  --g-ease-std: cubic-bezier(.4, 0, .2, 1);  --g-ease-sale: cubic-bezier(0, 0, .2, 1);
+  font-family: var(--g-fuente); color: var(--g-tinta);
+  position: relative; z-index: 2147483000; pointer-events: none;
+}
+#guia-raiz *, #guia-raiz *::before, #guia-raiz *::after { box-sizing: border-box; }
+#guia-raiz [hidden] { display: none !important; }
+#guia-raiz button, #guia-raiz .guia-panel { pointer-events: auto; }
+/* 160 % (A20f/A50): el JS pone .grande en #guia-raiz cuando la raíz del documento es >= 24 px */
+#guia-raiz.grande { --g-t-globo: 32px; --g-globo-ancho: 560px; --g-figura-alto-max: 230px; }
+.guia-solo-lector { position: absolute !important; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+/* ---------- Velo + recorte + aro (A22, sin cambios) ---------- */
+.guia-foco { position: fixed; z-index: 0; pointer-events: none; top: var(--foco-y); left: var(--foco-x); width: var(--foco-w); height: var(--foco-h);
+  border-radius: 16px; box-shadow: 0 0 0 3px var(--g-aro), 0 0 0 7px var(--g-aro-aura), 0 0 0 200vmax var(--g-velo);
+  opacity: 0; visibility: hidden; transition: opacity 320ms var(--g-ease-sale), top 400ms var(--g-ease-mueve), left 400ms var(--g-ease-mueve), width 400ms var(--g-ease-mueve), height 400ms var(--g-ease-mueve); }
+.guia-foco.visible { opacity: 1; visibility: visible; }
+.guia-foco.sin-recorte { box-shadow: 0 0 0 200vmax var(--g-velo); }
+.guia-foco.sin-velo { box-shadow: 0 0 0 3px var(--g-aro), 0 0 0 7px var(--g-aro-aura); }
+/* ---------- Conector (A48, sin cambios) ---------- */
+.guia-puntero { position: fixed; inset: 0; width: 100vw; height: 100vh; z-index: 4; pointer-events: none !important; overflow: visible; }
+
+/* ---------- Ludo en la esquina (A34/A38/A44/A46: 111 × 96 + píldora, 155 × 155, sin espejar) ---------- */
+.guia-ludo-rincon { position: fixed; right: var(--g-esquina-x); bottom: var(--g-esquina-y); z-index: 1;
+  display: flex; flex-direction: column; align-items: flex-end; gap: var(--g-ludo-hueco); padding: 0; background: transparent; border: 0; cursor: pointer;
+  font: 600 var(--g-t-globo)/1.2 var(--g-fuente); transition: right var(--g-mueve) var(--g-ease-mueve); }
+.guia-ludo-rincon.entra { animation: guia-fundido 280ms var(--g-ease-sale) both; }
+.guia-ludo-rincon img { display: block; width: var(--g-ludo-ancho); height: var(--g-ludo-alto); object-fit: contain; transform: none;
+  filter: drop-shadow(0 0 1px #fff) drop-shadow(0 0 1px #fff) drop-shadow(0 0 1.5px #fff) drop-shadow(0 4px 8px rgba(0, 8, 20, .35)); }
+.guia-ludo-rincon__etiqueta { display: inline-flex; align-items: center; justify-content: center; min-width: 155px; min-height: var(--g-boton-alto); padding: 0 20px;
+  background: var(--g-blanco); color: var(--g-primario); border: 3px solid var(--g-primario); border-radius: 28px; box-shadow: var(--g-sombra); white-space: nowrap; }
+.guia-ludo-rincon[aria-expanded="true"] .guia-ludo-rincon__etiqueta { background: var(--g-primario); color: var(--g-blanco); border-color: var(--g-blanco); box-shadow: 0 0 0 2px var(--g-primario), var(--g-sombra); }
+.guia-ludo-rincon:focus { outline: none; }
+.guia-ludo-rincon:focus-visible .guia-ludo-rincon__etiqueta, .guia-ludo-rincon[aria-expanded="true"]:focus-visible .guia-ludo-rincon__etiqueta { box-shadow: 0 0 0 3px var(--g-foco-hueco), 0 0 0 8px var(--g-foco); }
+
+/* ---------- UN solo globo (A42/A43/A50/A51) ---------- */
+.guia-panel { position: fixed; z-index: 3; right: var(--g-esquina-x); bottom: var(--g-esquina-globo);
+  width: var(--g-globo-ancho-real, var(--g-globo-ancho)); max-width: calc(100vw - 32px);
+  transition: right var(--g-mueve) var(--g-ease-mueve); animation: guia-fundido 280ms var(--g-ease-sale) both; }
+.guia-globo { position: relative; display: flex; flex-direction: column; max-height: var(--g-globo-alto-max, 643px);
+  background: var(--g-blanco); border: var(--g-globo-borde) solid var(--g-primario); border-radius: var(--g-globo-radio);
+  padding: var(--g-globo-pad); box-shadow: var(--g-globo-sombra); font: 400 var(--g-t-globo)/1.5 var(--g-fuente); color: var(--g-tinta); }
+.guia-globo::before, .guia-globo::after { content: ""; position: absolute; width: 0; height: 0; border-style: solid; }
+.guia-globo::before { right: var(--g-cola-derecha); bottom: -20px; border-width: 20px 12px 0 12px; border-color: var(--g-primario) transparent transparent transparent; }
+.guia-globo::after { right: calc(var(--g-cola-derecha) + 4px); bottom: -15px; border-width: 15px 8px 0 8px; border-color: var(--g-blanco) transparent transparent transparent; }
+/* D9 (respaldo): el mismo globo, abajo a la izquierda, sin cola; lo une al objetivo el conector */
+.guia-panel.izquierda { right: auto; left: 16px; bottom: 16px; }
+.guia-panel.sin-cola .guia-globo::before, .guia-panel.sin-cola .guia-globo::after { display: none; }
+.guia-cabecera { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 8px; margin-bottom: 4px; flex: none; }
+.guia-progreso { margin: 0; font: 600 var(--g-t-globo)/1.3 var(--g-fuente); color: var(--g-tinta-2); white-space: nowrap; }
+.guia-titulo-fila { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; margin: 2px 0 10px; flex: none; }
+.guia-titulo-fila .guia-titulo { margin: 0; flex: 1 1 auto; min-width: 0; overflow-wrap: break-word; }
+.guia-titulo-fila .guia-audio { margin: 0; }
+.guia-titulo { margin: 2px 0 8px; font: 600 var(--g-t-globo)/1.3 var(--g-fuente); color: var(--g-primario); flex: none; }
+.guia-desplaza { overflow-y: auto; min-height: 0; flex: 1 1 auto; overscroll-behavior: contain; scrollbar-width: auto; scrollbar-color: var(--g-primario) var(--g-primario-suave); }
+.guia-desplaza::-webkit-scrollbar { width: 12px; } .guia-desplaza::-webkit-scrollbar-track { background: var(--g-primario-suave); border-radius: 6px; }
+.guia-desplaza::-webkit-scrollbar-thumb { background: var(--g-primario); border-radius: 6px; }
+/* D8: si el cuerpo se desplaza, se ve la barra (12 px, #023974) y el texto deja 8 px de aire a la barra */
+.guia-desplaza.con-barra { padding-right: 8px; }
+.guia-texto { margin: 0; font: 400 var(--g-t-globo)/1.5 var(--g-fuente); color: var(--g-tinta); }
+
+/* ---------- B1 · Botón de audio «Escuchar / Pausar / Continuar» ---------- */
+.guia-audio { align-self: flex-start; flex: none; display: inline-flex; align-items: center; gap: 10px; margin: 0 0 12px;
+  min-height: var(--g-audio-alto); min-width: 48px; padding: 4px 18px 4px 14px; border-radius: var(--g-audio-radio);
+  background: var(--g-blanco); color: var(--g-primario); border: 2px solid var(--g-primario); cursor: pointer;
+  font: 600 var(--g-t-globo)/1.2 var(--g-fuente);
+  transition: background-color 150ms var(--g-ease-std), color 150ms var(--g-ease-std); }
+.guia-audio svg { width: var(--g-audio-icono); height: var(--g-audio-icono); flex: none; }
+.grande .guia-audio svg { width: 34px; height: 34px; }
+.guia-audio:hover { background: var(--g-primario-suave); }
+.guia-audio[aria-pressed="true"] { background: var(--g-primario); color: var(--g-blanco); }
+.guia-audio[aria-pressed="true"]:hover { background: var(--g-primario-hover); }
+.guia-audio:focus { outline: none; }
+.guia-audio:focus-visible { box-shadow: 0 0 0 3px var(--g-foco-hueco), 0 0 0 8px var(--g-foco); }
+.guia-audio__ondas { display: none; align-items: flex-end; gap: 3px; height: 18px; margin-left: 2px; }
+.guia-audio[aria-pressed="true"] .guia-audio__ondas { display: inline-flex; }
+.guia-audio__ondas i { display: block; width: 4px; height: 100%; border-radius: 2px; background: currentColor; transform-origin: bottom; animation: guia-onda 600ms cubic-bezier(.4, 0, .6, 1) var(--g-ondas-ciclos, 2) alternate; }
+.guia-audio__ondas i:nth-child(2) { animation-delay: 200ms; } .guia-audio__ondas i:nth-child(3) { animation-delay: 400ms; }
+@keyframes guia-onda { from { transform: scaleY(.35); } to { transform: scaleY(1); } }
+
+/* ---------- B2 · Nota aparte (dos variantes, SIEMPRE con rótulo de texto + ícono; el color no es lo único) ---------- */
+.guia-nota { margin: 12px 0 0; padding: var(--g-nota-pad); border-radius: var(--g-nota-radio);
+  background: var(--g-nota-fondo); border-left: var(--g-nota-raya) solid var(--g-nota-borde); }
+/* El rótulo («Nota:» / «Importante:») va en la misma línea que el texto: ícono + palabra en 600 + color; ahorra una línea */
+.guia-nota__rotulo { font-weight: 600; color: var(--g-nota-rotulo); white-space: nowrap; }
+.guia-nota__rotulo svg { display: inline-block; width: 1em; height: 1em; margin-right: 6px; vertical-align: -0.14em; }
+.guia-nota__texto { margin: 0; font: 400 var(--g-t-globo)/1.45 var(--g-fuente); color: var(--g-tinta); }
+.guia-nota--importante { background: var(--g-nota-imp-fondo); border-left-color: var(--g-nota-imp-borde); }
+.guia-nota--importante .guia-nota__rotulo { color: var(--g-nota-imp-rotulo); }
+
+/* ---------- B3 · Imagen de ejemplo (paso del código) ---------- */
+.guia-figura { margin: 12px 0 0; padding: 0; text-align: center; }
+.guia-figura svg { display: block; margin: 0 auto; width: 100%; max-height: var(--g-figura-alto-max); height: auto;
+  border: var(--g-figura-borde) solid var(--g-primario); border-radius: var(--g-figura-radio); background: #f8f9fa; }
+
+/* ---------- Acciones y botones (v11, sin cambios) ---------- */
+.guia-acciones { display: flex; justify-content: space-between; gap: 12px; margin-top: 16px; flex-wrap: wrap; flex: none; }
+.guia-acciones--solo-atras { justify-content: flex-start; }
+.guia-acciones--confirmar { justify-content: flex-start; }
+.guia-btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: var(--g-boton-alto); min-width: 132px; padding: 0 18px;
+  font: 600 var(--g-t-globo)/1.2 var(--g-fuente); border-radius: 14px; border: 2px solid transparent; cursor: pointer;
+  transition: background-color 150ms var(--g-ease-std), color 150ms var(--g-ease-std); }
+.guia-btn svg { width: 22px; height: 22px; flex: none; }
+.grande .guia-btn svg { width: 32px; height: 32px; }
+.guia-btn:focus { outline: none; }
+.guia-btn:focus-visible { box-shadow: 0 0 0 3px var(--g-foco-hueco), 0 0 0 8px var(--g-foco); }
+.guia-btn--primario { background: var(--g-primario); color: var(--g-blanco); border-color: var(--g-primario); }
+.guia-btn--primario:hover { background: var(--g-primario-hover); }
+.guia-btn--secundario { background: var(--g-blanco); color: var(--g-primario); border-color: var(--g-primario); }
+.guia-btn--secundario:hover { background: var(--g-primario-suave); }
+.guia-btn--terciario { min-width: 0; min-height: 48px; padding: 0 10px; background: transparent; color: var(--g-primario); text-decoration: underline; text-underline-offset: 4px; }
+.guia-btn--terciario:hover { background: var(--g-primario-suave); }
+.guia-espera { margin: 0; align-self: center; font: 600 var(--g-t-globo)/1.3 var(--g-fuente); color: var(--g-tinta-2); }
+
+/* Reserva temporal abajo (D7, extiende A47): solo existe mientras el globo taparía el objetivo */
+.guia-reserva { display: block; width: 1px; height: var(--g-reserva, 0px); pointer-events: none; }
+
+.guia-panel.cambia .guia-globo > * { animation: guia-fundido 160ms var(--g-ease-sale) both; }
+@keyframes guia-fundido { from { opacity: 0; } to { opacity: 1; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .guia-ludo-rincon, .guia-panel, .guia-btn, .guia-audio { transition: none; }
+  .guia-ludo-rincon.entra, .guia-panel { animation: guia-fundido 200ms linear both; }
+  .guia-panel.cambia .guia-globo > * { animation: none; }
+  .guia-foco, .guia-foco.visible { transition: opacity 150ms linear; }
+  .guia-audio__ondas i { animation: none; transform: scaleY(.7); }
+}
+
+/* ---------- Añadidos de la implementación (Len, 17 dic) ---------- */
+/* El título recibe el foco al cambiar de paso (tabindex=-1): sin anillo, el lector lo anuncia. */
+.guia-titulo:focus { outline: none; }
+/* Cuerpo con barra: se puede enfocar para desplazarlo con el teclado. */
+.guia-desplaza:focus-visible { outline: 3px solid var(--g-foco); outline-offset: 2px; }
+/* Burbuja corta HU-T06 «Aquí estaré por si tiene dudas.» */
+.guia-panel[data-modo="aqui"] .guia-globo { padding: 14px 20px; }
+.guia-panel[data-modo="aqui"] { pointer-events: none; }
+/* Botón «Saltar guía»: zona táctil de 48 px aunque sea terciario. */
+.guia-btn--saltar { white-space: nowrap; }
+/* La imagen de ejemplo nunca supera el ancho del globo. */
+.guia-figura__svg { max-width: 100%; }
+/* Las barras del audio solo se mueven mientras suena (con aria-pressed=true); en pausa se quedan quietas. */
+.guia-audio[data-estado="pausado"] .guia-audio__ondas i { animation: none; }
+@media (forced-colors: active) {
+  .guia-foco.visible { outline: 3px solid Highlight; }
+  .guia-btn, .guia-audio, .guia-ludo-rincon__etiqueta { border: 2px solid ButtonText; }
+}
