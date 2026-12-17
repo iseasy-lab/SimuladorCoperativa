@@ -1,7 +1,14 @@
 /**
- * Guía de bienvenida de la pantalla principal (Posición consolidada).
- * Usa el componente GuiaBuho (js/guia-buho.js). Para cambiar la guía basta editar PASOS.
- * Todos los textos son fijos y ficticios; no se interpreta ningún dato del usuario como HTML.
+ * Guía de Ludo en la pantalla principal (Posición consolidada), HU-G04 «Ver el saldo y los movimientos
+ * de una cuenta» (primera parte; la segunda está en js/guia-movimientos.js).
+ * Sigue el patrón del inicio de sesión (HU-G01):
+ *   1. La primera vez que el cliente entra a esta pantalla, la guía empieza sola (sin la pregunta
+ *      «¿Primera vez? Le ayudo», que solo va en el login) y sin la intro del logo (HU-T07).
+ *   2. Si ya la vio, completó o saltó, Ludo aparece directo en la esquina.
+ *   3. Al terminar o saltar, Ludo vuela a la esquina y queda como asistente («Ver la guía», HU-T06).
+ *
+ * Usa GuiaBuho (js/guia-buho.js) en modo modal: el fondo se oscurece y solo queda resaltada la parte
+ * que se explica. Todos los textos son fijos; no se lee ningún dato del cliente.
  */
 (function () {
     'use strict';
@@ -10,57 +17,44 @@
 
     var PASOS = [
         {
-            titulo: '¡Le damos la bienvenida!',
-            texto: 'Soy el búho de LudoLab y le acompaño en un recorrido corto por esta pantalla. ' +
-                'Avance a su ritmo y salga cuando desee. Recuerde: esto es un simulador, ' +
+            titulo: '¡Le doy la bienvenida!',
+            texto: 'Le muestro dónde ver su saldo y sus movimientos. Recuerde que esto es un simulador: ' +
                 'los datos y el dinero no son reales.',
             posicion: 'centro'
         },
         {
             selector: '.sidebar-menu',
             titulo: 'Menú principal',
-            texto: 'Aquí están las operaciones: transferencias, pago de servicios, pago de tarjetas, ' +
-                'cuentas y servicios. Pulse una para entrar.',
+            texto: 'Aquí están las operaciones: transferencias, pagos, cuentas y servicios. Pulse una para entrar.',
             posicion: 'derecha'
         },
         {
             selector: '#accountsContainer',
             titulo: 'Sus cuentas',
-            texto: 'Cada recuadro es una de sus cuentas, con su saldo. ' +
-                'Pulse una para ver sus datos y sus últimos movimientos.',
+            texto: 'Cada recuadro es una de sus cuentas. Pulse una para ver sus datos y sus últimos movimientos.',
             posicion: 'abajo'
         },
         {
             selector: '.account-info-panel',
-            titulo: 'Información de la cuenta',
-            texto: 'Aquí puede ver el tipo de cuenta, su número y cuánto dinero tiene disponible.',
+            titulo: 'Su saldo',
+            texto: 'El «Saldo Disponible» es el dinero que puede usar ahora. El «Saldo Contable» incluye ' +
+                'además el dinero que todavía se está procesando, por eso a veces es distinto.',
+            ejemplo: 'Por ejemplo: si le depositan un cheque, primero sube el saldo contable y luego el disponible.',
             posicion: 'derecha'
         },
         {
             selector: '.transactions',
-            titulo: 'Últimas transacciones',
-            texto: 'Estos son sus movimientos más recientes. ' +
-                'Con «Ver todas» abre el historial completo.',
+            titulo: 'Últimos movimientos',
+            texto: 'Aquí ve lo último que entró o salió de su cuenta. Pulse «Ver todas» para buscar ' +
+                'todos sus movimientos por fechas.',
             posicion: 'abajo'
         },
         {
             selector: '.user-profile',
-            titulo: 'Su perfil y la salida segura',
-            texto: 'Aquí aparece su nombre. Cuando termine, pulse el botón de la flecha ' +
-                'para cerrar su sesión y mantener su cuenta protegida.',
+            titulo: 'Salir con seguridad',
+            texto: 'Aquí aparece su nombre. Cuando termine, pulse el botón de la flecha para cerrar su sesión ' +
+                'y mantener su cuenta protegida.',
             posicion: 'abajo'
-        },
-        {
-            selector: '#openConfig',
-            titulo: 'Configuración',
-            texto: 'Con este botón puede cambiar el tema (claro u oscuro) y el idioma.',
-            posicion: 'arriba'
-        },
-        {
-            selector: '#guiaBuhoReabrir',
-            titulo: '¿Desea repasar?',
-            texto: 'Cuando desee volver a ver esta guía, pulse este botón. ¡Éxitos en su práctica!',
-            posicion: 'arriba'
         }
     ];
 
@@ -75,22 +69,39 @@
 
     var guia = window.GuiaBuho.crear({
         id: 'dashboard',
-        usuario: nombreDeUsuario(),
+        usuario: nombreDeUsuario(),          // la clave guarda un resumen SHA-256, nunca el nombre
         buho: '../assets/guia/buho-ludolab.png',
         ludo: '../assets/ludo/',
-        margenSuperior: 110,          // altura aproximada del encabezado fijo
+        margenSuperior: 110,                 // altura aproximada del encabezado fijo
+        asistente: true,
+        textos: {
+            anuncioFin: 'Terminó la guía.',
+            anuncioSalto: 'Salió de la guía.'
+        },
         pasos: PASOS
     });
 
-    window.guiaBuhoDashboard = guia;  // útil para pruebas: guiaBuhoDashboard.reiniciar()
+    // El indicador «¿Primera vez? Le ayudo» solo sale en el inicio de sesión. Aquí la guía empieza
+    // sola la primera vez que el cliente entra a la pantalla; después Ludo queda en la esquina.
+    function empezar() {
+        guia.listo.then(function () {
+            if (guia.yaVista()) {
+                guia.mostrarAsistente({ vuelo: false });
+            } else {
+                guia.iniciar();
+            }
+        });
+    }
 
     function arrancar() {
-        // si la sesión no es válida, dashboard.js redirige al login: no se muestra nada
+        // Si la sesión no es válida, dashboard.js lleva al login: no se muestra nada.
         var autenticado = false;
         try { autenticado = !!localStorage.getItem('isAuthenticated'); } catch (e) { autenticado = false; }
         if (!autenticado) { return; }
-        window.setTimeout(function () { guia.iniciarSiPendiente(); }, 700);
+        window.setTimeout(empezar, 700);
     }
+
+    window.guiaBuhoDashboard = guia;  // útil para pruebas: guiaBuhoDashboard.reiniciar()
 
     if (document.readyState === 'complete') {
         arrancar();
