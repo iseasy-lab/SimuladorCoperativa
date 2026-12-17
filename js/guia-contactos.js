@@ -219,7 +219,7 @@
     puntero.setAttribute('hidden', '');
     var panel = h('div', { 'class': 'guia-panel', role: 'dialog', 'aria-modal': 'false', 'aria-labelledby': 'guia-titulo', hidden: '' });
     var rincon = h('button', { type: 'button', id: 'guiaContactosLudo', 'class': 'guia-ludo-rincon entra', 'aria-expanded': 'false', 'aria-label': T.rinconNombre }, [
-        h('img', { src: LUDO_SRC, alt: '', width: '111', height: '96', draggable: 'false' }),
+        h('img', { src: LUDO_SRC, alt: '', width: '96', height: '83', draggable: 'false' }),
         h('span', { 'class': 'guia-ludo-rincon__etiqueta', 'aria-hidden': 'true' }, [T.rinconEtiqueta])
     ]);
     var reserva = h('div', { 'class': 'guia-reserva', 'aria-hidden': 'true' });
@@ -295,7 +295,7 @@
         var av = doc.querySelector('.email-notification');
         if (visible(av)) {
             var a = av.getBoundingClientRect();
-            if (a.bottom > global.innerHeight - 16 - 155 - 16 && a.left < global.innerWidth) { return Math.max(88, Math.round(global.innerWidth - a.left + 16)); }
+            if (a.bottom > global.innerHeight - 16 - 134 - 16 && a.left < global.innerWidth) { return Math.max(88, Math.round(global.innerWidth - a.left + 16)); }
         }
         return 88;
     }
@@ -305,6 +305,7 @@
         var b = rincon.getBoundingClientRect();
         var bottom = Math.round(global.innerHeight - b.top + 24);
         raiz.style.setProperty('--g-esquina-globo', bottom + 'px');
+        if (b.width > 0) { raiz.style.setProperty('--g-cola-derecha', Math.max(12, Math.round(b.width / 2 - 12)) + 'px'); }
         raiz.style.setProperty('--g-globo-alto-max', Math.round(global.innerHeight - bottom - 16) + 'px');
         return b;
     }

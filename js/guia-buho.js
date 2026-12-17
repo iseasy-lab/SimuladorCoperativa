@@ -15,8 +15,14 @@
  *   mostrarIndicador()     botón pequeño «¿Primera vez? Le ayudo» (no abre el aviso solo)
  *   preguntarSiEsNuevo()   aviso «¿Es usted nuevo?» (Promise: 'si' | 'no' | 'cerrado');
  *                          se abre solo al pulsar el indicador (clic, Entrar o Espacio)
- *   asistente              botón fijo de Ludo (esquina inferior izquierda) que repite la guía,
- *                          con vuelo de aterrizaje (sin vuelo si prefers-reduced-motion)
+ *   asistente              botón fijo de Ludo (esquina inferior DERECHA, a 16 px del engranaje) que repite
+ *                          la guía; vuelo de aterrizaje solo en el login (sin vuelo si prefers-reduced-motion)
+ *
+ * Esquina inferior derecha (Daniel, 17 dic 2026; reglas v11/v12 de Rin): Ludo, el indicador y «Ver la guía» van
+ * fijos con right: 88px y bottom: 16px (16 px a la izquierda de .config-btn), sin espejar. Con el aviso del código
+ * (.email-notification) a la vista se corren a su izquierda con 16 px de aire. Se reserva espacio abajo en
+ * .main-content (y en .login-body solo si el botón se cruzaría con la tarjeta). Si un globo tapa el campo
+ * explicado o el aviso, pasa abajo a la izquierda con un conector hacia el campo.
  *   mostrarAyuda()         ayuda de Ludo junto a un campo
  *   GuiaBuho.contadorErrores()  contador de errores por campo (solo números, en sessionStorage)
  *
@@ -465,6 +471,67 @@
         anillo.style.height = (r.height + rel * 2) + 'px';
     }
 
+    /* ---------- Esquina inferior derecha y conector (Zip #2, 17 dic 2026) ---------- */
+    var ESQUINA_DERECHA = 88;     // px de pantalla: 16 (borde) + 56 (.config-btn) + 16 de aire
+    var ESQUINA_ABAJO = 16;
+    var AIRE_AVISO = 16;          // px entre Ludo (y su globo) y el aviso del código
+    var SVGNS = 'http://www.w3.org/2000/svg';
+
+    function rectDe(n) {
+        if (!n || n.hidden) { return null; }
+        var cs = global.getComputedStyle(n);
+        if (cs.display === 'none' || cs.visibility === 'hidden' || Number(cs.opacity) === 0) { return null; }
+        var b = n.getBoundingClientRect();
+        if (b.width < 1 || b.height < 1) { return null; }
+        return { x: b.left, y: b.top, w: b.width, h: b.height };
+    }
+
+    // Aviso del código del simulador (.email-notification) a la vista, en px de pantalla.
+    function rectAviso() {
+        var lista = document.querySelectorAll('.email-notification');
+        for (var i = 0; i < lista.length; i++) {
+            var r = rectDe(lista[i]);
+            if (r && r.x < global.innerWidth && r.y < global.innerHeight) { return r; }
+        }
+        return null;
+    }
+
+    function crecer(r, m) { return r ? { x: r.x - m, y: r.y - m, w: r.w + m * 2, h: r.h + m * 2 } : null; }
+
+    // Conector (línea navy con halo blanco y punto) del borde del globo al campo que explica.
+    function crearConector(padre) {
+        var svg = document.createElementNS(SVGNS, 'svg');
+        svg.setAttribute('class', 'guia-buho-conector');
+        svg.setAttribute('aria-hidden', 'true');
+        svg.setAttribute('focusable', 'false');
+        var halo = document.createElementNS(SVGNS, 'line');
+        halo.setAttribute('class', 'guia-buho-conector__halo');
+        var linea = document.createElementNS(SVGNS, 'line');
+        linea.setAttribute('class', 'guia-buho-conector__linea');
+        var punto = document.createElementNS(SVGNS, 'circle');
+        punto.setAttribute('class', 'guia-buho-conector__punto');
+        punto.setAttribute('r', '5');
+        svg.appendChild(halo); svg.appendChild(linea); svg.appendChild(punto);
+        svg.style.display = 'none';
+        padre.appendChild(svg);
+        return { svg: svg, halo: halo, linea: linea, punto: punto };
+    }
+
+    function dibujarConector(c, g, t) {
+        // inicio: punto del borde del globo más cercano al centro del campo; fin: punto del borde del campo más cercano
+        var cx = t.x + t.w / 2, cy = t.y + t.h / 2;
+        var sx = limitar(cx, g.x, g.x + g.w), sy = limitar(cy, g.y, g.y + g.h);
+        var ex = limitar(sx, t.x, t.x + t.w), ey = limitar(sy, t.y, t.y + t.h);
+        [c.halo, c.linea].forEach(function (l) {
+            l.setAttribute('x1', String(Math.round(sx))); l.setAttribute('y1', String(Math.round(sy)));
+            l.setAttribute('x2', String(Math.round(ex))); l.setAttribute('y2', String(Math.round(ey)));
+        });
+        c.punto.setAttribute('cx', String(Math.round(ex))); c.punto.setAttribute('cy', String(Math.round(ey)));
+        c.svg.style.display = '';
+        c.svg.setAttribute('data-desde', Math.round(sx) + ',' + Math.round(sy));
+        c.svg.setAttribute('data-hasta', Math.round(ex) + ',' + Math.round(ey));
+    }
+
     /* ---------- Componente ---------- */
     function crear(config) {
         config = config || {};
@@ -525,6 +592,133 @@
         var botonReabrir = null;
         if (config.botonReabrir !== false && !config.asistente) { botonReabrir = crearBotonReabrir(); }
         var asistente = config.asistente ? crearAsistente() : null;
+
+        /* --- esquina inferior derecha: posición, aviso del código y espacio libre abajo --- */
+        function botonEsquina() {
+            var c = [indicador, asistente && asistente.boton, botonReabrir];
+            for (var i = 0; i < c.length; i++) {
+                if (c[i] && !c[i].hidden) { return c[i]; }
+            }
+            return null;
+        }
+        function actualizarEsquina() {
+            var raiz = document.documentElement;
+            var vw = raiz.clientWidth, vh = global.innerHeight;
+            var derecha = ESQUINA_DERECHA;
+            var av = rectAviso();
+            if (av && av.x < vw - ESQUINA_DERECHA) { derecha = Math.max(ESQUINA_DERECHA, Math.round(vw - av.x + AIRE_AVISO)); }
+            raiz.style.setProperty('--guia-esquina-derecha', derecha + 'px');
+            raiz.classList.toggle('guia-buho-esquina-con-aviso', derecha !== ESQUINA_DERECHA);
+            var b = botonEsquina();
+            var rb = b ? b.getBoundingClientRect() : null;
+            if (rb && rb.height > 0 && b.style.visibility !== 'hidden') {
+                // globos de la esquina («¿Es nuevo?», intro, «Aquí estaré…»): encima del botón, cola de 20 px + 4 de aire
+                raiz.style.setProperty('--guia-esquina-globo', Math.round(vh - rb.top + 24) + 'px');
+                if (rb.width > 0) { raiz.style.setProperty('--guia-cola-derecha', Math.max(12, Math.round(rb.width / 2 - 12)) + 'px'); }
+                // y nunca más altos que el hueco sobre Ludo (16 px de aire arriba); el texto se desplaza por dentro
+                raiz.style.setProperty('--guia-globo-alto-max', Math.max(240, Math.floor(rb.top - 24 - 16)) + 'px');
+            }
+            var cj = rectCaja();
+            if (cj) {
+                // login: el globo de la esquina no pisa la tarjeta (mín. 320 px)
+                raiz.style.setProperty('--guia-globo-max', Math.max(320, Math.floor(vw - derecha - (cj.x + cj.w) - 24)) + 'px');
+            }
+            var alto = rb && rb.height > 0 ? Math.ceil(vh - rb.top + ESQUINA_ABAJO) : 0;
+            var zoom = parseFloat(global.getComputedStyle(document.body).zoom) || 1;
+            raiz.style.setProperty('--guia-reserva-abajo', Math.ceil(alto / zoom) + 'px');
+            var cruzaCaja = !!(rb && cj && rb.left < cj.x + cj.w && rb.right > cj.x);
+            raiz.style.setProperty('--guia-reserva-abajo-login', (cruzaCaja ? Math.ceil(alto / zoom) : 0) + 'px');
+            raiz.classList.toggle('guia-buho-reserva', alto > 0);
+        }
+        var esquinaPendiente = 0;
+        function programarEsquina() {
+            if (esquinaPendiente) { return; }
+            esquinaPendiente = global.requestAnimationFrame(function () { esquinaPendiente = 0; actualizarEsquina(); reposicionar(); });
+        }
+        (function vigilarAviso() {
+            global.addEventListener('resize', programarEsquina);
+            if (!global.MutationObserver || !document.body) { return; }
+            var vistos = [];
+            var mo = new global.MutationObserver(function () {
+                Array.prototype.forEach.call(document.querySelectorAll('.email-notification'), function (n) {
+                    if (vistos.indexOf(n) < 0) { vistos.push(n); mo.observe(n, { attributes: true, attributeFilter: ['style', 'class', 'hidden'] }); }
+                });
+                programarEsquina();
+            });
+            mo.observe(document.body, { childList: true });
+            Array.prototype.forEach.call(document.querySelectorAll('.email-notification'), function (n) {
+                vistos.push(n); mo.observe(n, { attributes: true, attributeFilter: ['style', 'class', 'hidden'] });
+            });
+        })();
+
+        /* --- globos que no tapan: si el globo pisa el campo explicado, el aviso o Ludo, se aparta a la franja libre
+           más cercana (abajo a la izquierda primero; luego arriba, a la derecha o a la izquierda del campo) y un
+           conector lo une con el campo. Si no cabe, el cuerpo se acorta y se desplaza por dentro (tabindex=0). --- */
+        function restablecerCuerpo(globo) {
+            var c = globo.querySelector('.guia-buho__cuerpo');
+            if (c && c.style.maxHeight) { c.style.maxHeight = ''; c.style.overflowY = ''; c.removeAttribute('tabindex'); }
+            globo.style.width = '';
+            globo.classList.remove('guia-buho__globo--apartado', 'guia-buho__globo--abajo-izq');
+        }
+        function evitarTapar(globo, r, p, conector) {
+            var vw = document.documentElement.clientWidth, vh = global.innerHeight, M = 16, AIRE = 8;
+            var rem = parseFloat(global.getComputedStyle(document.documentElement).fontSize) || 16;
+            var G = { x: p.x, y: p.y, w: globo.offsetWidth, h: globo.offsetHeight };
+            var t = r ? { x: r.left - relleno, y: r.top - relleno, w: r.width + relleno * 2, h: r.height + relleno * 2 } : null;
+            var engranaje = rectDe(document.querySelector('.config-btn'));
+            var obst = [crecer(t, 8), crecer(rectAviso(), 8), crecer(engranaje, 8)];
+            var be = botonEsquina(); if (be) { obst.push(crecer(rectDe(be), 8)); }
+            obst = obst.filter(Boolean);
+            function libreDe(c) {
+                return c.x >= 8 && c.y >= 8 && c.x + c.w <= vw - 8 && c.y + c.h <= vh - 8 &&
+                    obst.every(function (o) { return !chocan(c, o, 0); });
+            }
+            if (!t || libreDe(G)) { if (conector) { conector.svg.style.display = 'none'; } return p; }
+            var abajo = vh - ESQUINA_ABAJO;
+            var franjas = [
+                { lado: 'abajo', x0: M, y0: t.y + t.h + AIRE, x1: vw - M, y1: abajo },
+                { lado: 'arriba', x0: M, y0: M, x1: vw - M, y1: t.y - AIRE },
+                { lado: 'derecha', x0: t.x + t.w + AIRE * 2, y0: M, x1: vw - M, y1: engranaje ? Math.min(abajo, engranaje.y - AIRE) : abajo },
+                { lado: 'izquierda', x0: M, y0: M, x1: t.x - AIRE * 2, y1: abajo }
+            ];
+            for (var i = 0; i < franjas.length; i++) {
+                var f = franjas[i];
+                f.x0 = Math.ceil(f.x0); f.y0 = Math.ceil(f.y0); f.x1 = Math.floor(f.x1); f.y1 = Math.floor(f.y1);   // sin medios píxeles
+                var fw = f.x1 - f.x0, fh = f.y1 - f.y0;
+                // a los lados solo si cabe un globo legible (18 rem: 288 px al 100 %, 461 px al 160 %)
+                if (fh < 160 || fw < (f.lado === 'abajo' || f.lado === 'arriba' ? 280 : Math.min(G.w, 18 * rem))) { continue; }
+                restablecerCuerpo(globo);
+                if (G.w > fw) { globo.style.width = fw + 'px'; }
+                var gw = globo.offsetWidth, gh = globo.offsetHeight;
+                var cuerpo = globo.querySelector('.guia-buho__cuerpo');
+                if (gh > fh && cuerpo) {
+                    var alto = cuerpo.offsetHeight - (gh - fh);
+                    if (alto < 96) { continue; }
+                    cuerpo.style.maxHeight = alto + 'px';
+                    cuerpo.style.overflowY = 'auto';
+                    cuerpo.setAttribute('tabindex', '0');
+                    gh = globo.offsetHeight;
+                }
+                if (gh > fh) { continue; }
+                var yMedio = Math.min(Math.max(t.y + t.h / 2 - gh / 2, f.y0), f.y1 - gh);
+                var ps = f.lado === 'abajo' ? [{ x: M, y: f.y1 - gh }, { x: vw - ESQUINA_DERECHA - gw, y: f.y1 - gh }]
+                    : f.lado === 'arriba' ? [{ x: M, y: M }, { x: vw - M - gw, y: M }]
+                    : f.lado === 'derecha' ? [{ x: f.x0, y: yMedio }, { x: f.x0, y: f.y0 }]
+                    : [{ x: f.x1 - gw, y: yMedio }, { x: f.x1 - gw, y: f.y0 }];
+                for (var k = 0; k < ps.length; k++) {
+                    var c = { x: ps[k].x, y: ps[k].y, w: gw, h: gh };
+                    if (libreDe(c)) {
+                        globo.classList.add('guia-buho__globo--apartado');
+                        globo.classList.toggle('guia-buho__globo--abajo-izq', f.lado === 'abajo' && k === 0);
+                        if (conector) { dibujarConector(conector, c, t); }
+                        return ps[k];
+                    }
+                }
+            }
+            restablecerCuerpo(globo);
+            if (conector) { conector.svg.style.display = 'none'; }
+            return p;
+        }
 
         function crearBotonReabrir() {
             var boton = el('button', 'guia-buho-reabrir');
@@ -856,9 +1050,13 @@
             if (angosto) {
                 globo.style.left = '';
                 globo.style.top = '';
+                if (ui.conector) { ui.conector.svg.style.display = 'none'; }
                 return;
             }
+            restablecerCuerpo(globo);
             var p = ubicar(globo, r, actual.def.posicion || 'auto', libre, relleno, rectCaja());
+            if (!ui.conector) { ui.conector = crearConector(ui.raiz); }
+            p = evitarTapar(globo, r, p, ui.conector);
             globo.style.left = Math.round(p.x) + 'px';
             globo.style.top = Math.round(p.y) + 'px';
         }
@@ -873,9 +1071,13 @@
             if (angosto) {
                 ayuda.globo.style.left = '';
                 ayuda.globo.style.top = '';
+                if (ayuda.conector) { ayuda.conector.svg.style.display = 'none'; }
                 return;
             }
+            restablecerCuerpo(ayuda.globo);
             var p = ubicar(ayuda.globo, r, ayuda.pos, true, relleno, rectCaja());
+            if (!ayuda.conector) { ayuda.conector = crearConector(ayuda.contenedor); }
+            p = evitarTapar(ayuda.globo, r, p, ayuda.conector);
             ayuda.globo.style.left = Math.round(p.x) + 'px';
             ayuda.globo.style.top = Math.round(p.y) + 'px';
         }
@@ -1049,6 +1251,7 @@
             if ((asistente && !asistente.boton.hidden) || activo || intro) { return; }
             var estabaOculto = indicador.hidden;
             indicador.hidden = false;
+            actualizarEsquina();
             indicador.setAttribute('aria-expanded', aviso ? 'true' : 'false');
             if (estabaOculto) {
                 // Entrada de 320 ms y UN solo saludo de 2 aleteos a los 360 ms; después queda quieto (spec §7).
@@ -1067,6 +1270,7 @@
             if (!indicador) { return; }
             indicador.hidden = true;
             indicador.setAttribute('aria-expanded', 'false');
+            programarEsquina();
         }
 
         function preguntarSiEsNuevo(opciones) {
@@ -1125,6 +1329,8 @@
             }
             document.documentElement.appendChild(envoltura);
             aviso = { tarjeta: tarjeta, promesa: promesa, cerrar: terminarAviso };
+            // Texto al 160 % junto a la tarjeta del login: si el texto se desplaza por dentro, se alcanza con el teclado.
+            if (texto.scrollHeight > texto.clientHeight + 1) { texto.setAttribute('tabindex', '0'); }
             decir(tituloTexto + ' ' + cuerpoTexto);
             // La apertura es siempre a petición de la persona: el foco va al botón «Sí».
             si.focus();
@@ -1230,6 +1436,7 @@
             var b = asistente.boton;
             b.hidden = false;
             b.style.visibility = '';
+            actualizarEsquina();
             if (!o.sinFundido && typeof b.animate === 'function') {
                 b.animate([{ opacity: 0 }, { opacity: 1 }], { duration: reducirMovimiento() ? 200 : 280, easing: reducirMovimiento() ? 'linear' : 'cubic-bezier(0,0,.2,1)' });
             }
@@ -1246,12 +1453,16 @@
             cancelarVuelo();
             var b = asistente.boton;
             b.hidden = false;
+            actualizarEsquina();   // el destino del vuelo es la esquina ya colocada (abajo a la derecha)
             var G = global.GuiaLudo;
-            if (opciones.vuelo && G && typeof G.volar === 'function') {
+            // Vuelo solo en el login (modo no bloqueante); en las pantallas de la banca Ludo aparece con fundido de 280 ms.
+            if (opciones.vuelo && libre && G && typeof G.volar === 'function') {
                 b.style.visibility = 'hidden';   // ya colocado, pero invisible: se mide el destino exacto
+                var cajaVuelo = rectCaja();
                 var v = G.volar({
                     desde: opciones.desde || ultimoRectAviso,
-                    destino: ludoDe(b.querySelector('.guia-buho-ludo-sprite')) || b
+                    destino: ludoDe(b.querySelector('.guia-buho-ludo-sprite')) || b,
+                    cajaDerecha: cajaVuelo ? cajaVuelo.x + cajaVuelo.w : 0
                 });
                 if (v) {
                     vuelo = v;
@@ -1277,6 +1488,10 @@
                 posarAsistente({ mensaje: opciones.mensaje !== false, enfocar: opciones.enfocar !== false && !campoEditable(document.activeElement) });
                 return;
             }
+            if (opciones.vuelo) {
+                posarAsistente({ mensaje: opciones.mensaje !== false, enfocar: opciones.enfocar !== false && !campoEditable(document.activeElement) });
+                return;
+            }
             posarAsistente({ mensaje: !!opciones.mensaje, enfocar: !!opciones.enfocar, sinFundido: !opciones.fundido && !opciones.mensaje && !opciones.enfocar });
         }
 
@@ -1284,6 +1499,7 @@
             if (!asistente) { return; }
             cancelarVuelo();
             asistente.boton.hidden = true;
+            programarEsquina();
         }
 
         /* --- intro corta del logo de LudoLab (tras «Sí», antes del paso 1) --- */

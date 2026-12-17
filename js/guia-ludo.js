@@ -289,11 +289,25 @@
     var vw = global.innerWidth, vh = global.innerHeight, R = Math.round;
     var sx = desde ? desde.left + desde.width / 2 : vw * 0.6, sy = desde ? desde.top + desde.height / 2 : vh * 0.5;
     var ex = dest.left + dest.width / 2, ey = dest.top + dest.height / 2;
-    /* Sube hacia la derecha, gira arriba, cruza a la izquierda, baja por el borde y entra a la esquina hacia la derecha. */
-    var d = 'M ' + R(sx) + ' ' + R(sy) +
-      ' C ' + R(sx + 200) + ' ' + R(sy - 240) + ', ' + R(vw * 0.84) + ' 50, ' + R(vw * 0.62) + ' 74' +
-      ' S ' + R(150) + ' ' + R(vh * 0.1) + ', ' + R(110) + ' ' + R(vh * 0.48) +
-      ' S ' + R(ex - 90) + ' ' + R(ey - 30) + ', ' + R(ex) + ' ' + R(ey);
+    var d;
+    if (ex > vw / 2) {
+      /* Esquina inferior DERECHA (17 dic 2026; ruta A45 de Rin, v11 §7): sube por el lado derecho, da la vuelta por arriba
+         hacia la izquierda, baja por el hueco libre a la derecha de la tarjeta y vuelve a la esquina volando hacia la
+         derecha, así llega mirando a la derecha (sin espejar). */
+      var xd = vw * 0.925, xt = vw * 0.82, xi = Math.max(vw * 0.71, (o.cajaDerecha || 0) + 72), yt = Math.max(82, vh * 0.09);
+      d = 'M ' + R(sx) + ' ' + R(sy) +
+        ' C ' + R(sx + 40) + ' ' + R(sy - 200) + ', ' + R(xd + 10) + ' ' + R(vh * 0.45) + ', ' + R(xd) + ' ' + R(vh * 0.22) +
+        ' S ' + R(xd - 35) + ' ' + R(yt) + ', ' + R(xt) + ' ' + R(yt) +
+        ' S ' + R(xi) + ' ' + R(yt + 8) + ', ' + R(xi) + ' ' + R(vh * 0.26) +
+        ' S ' + R(xi) + ' ' + R(vh * 0.58) + ', ' + R(xi + 28) + ' ' + R(vh * 0.71) +
+        ' S ' + R(ex - 140) + ' ' + R(ey + 10) + ', ' + R(ex) + ' ' + R(ey);
+    } else {
+      /* Sube hacia la derecha, gira arriba, cruza a la izquierda, baja por el borde y entra a la esquina hacia la derecha. */
+      d = 'M ' + R(sx) + ' ' + R(sy) +
+        ' C ' + R(sx + 200) + ' ' + R(sy - 240) + ', ' + R(vw * 0.84) + ' 50, ' + R(vw * 0.62) + ' 74' +
+        ' S ' + R(150) + ' ' + R(vh * 0.1) + ', ' + R(110) + ' ' + R(vh * 0.48) +
+        ' S ' + R(ex - 90) + ' ' + R(ey - 30) + ', ' + R(ex) + ' ' + R(ey);
+    }
     var F = VUELO, T = F.total, LL = F.llegada, g = geometria(d);
     var vueloEl = el('div', { 'class': 'guia-ludo-vuelo', 'aria-hidden': 'true', title: '' });
     vueloEl.style.setProperty('--ruta', 'path("' + d + '")');

@@ -26,11 +26,11 @@
   --g-boton-alto: 56px;
   --g-sombra: 0 12px 32px rgba(2, 20, 45, .22);
   /* --- esquina y globo (A34, A38, A42, A43, A50, A51) --- */
-  --g-ludo-ancho: 111px;  --g-ludo-alto: 96px;  --g-ludo-hueco: 3px;
-  --g-esquina-x: 88px;  --g-esquina-y: 16px;  --g-globo-aire: 24px;  --g-esquina-globo: 195px;
+  --g-ludo-ancho: 96px;  --g-ludo-alto: 83px;  --g-ludo-hueco: 3px;
+  --g-esquina-x: 88px;  --g-esquina-y: 16px;  --g-globo-aire: 24px;  --g-esquina-globo: 174px;
   --g-globo-ancho: 400px;  --g-globo-radio: 20px;  --g-globo-borde: 3px;  --g-globo-pad: 20px 24px;
   --g-globo-sombra: 0 0 0 2px #ffffff, 0 12px 32px rgba(2, 20, 45, .32);
-  --g-cola-derecha: 41px;
+  --g-cola-derecha: 56px;
   --g-mueve: 240ms;
   --g-ease-mueve: cubic-bezier(.2, 0, 0, 1);  --g-ease-std: cubic-bezier(.4, 0, .2, 1);  --g-ease-sale: cubic-bezier(0, 0, .2, 1);
   font-family: var(--g-fuente); color: var(--g-tinta);
@@ -53,15 +53,16 @@
 /* ---------- Conector (A48, sin cambios) ---------- */
 .guia-puntero { position: fixed; inset: 0; width: 100vw; height: 100vh; z-index: 4; pointer-events: none !important; overflow: visible; }
 
-/* ---------- Ludo en la esquina (A34/A38/A44/A46: 111 × 96 + píldora, 155 × 155, sin espejar) ---------- */
+/* ---------- Ludo en la esquina (Daniel, 17 dic: 96 × 83 + píldora de 48 px, centrado, igual que guia-buho.css, sin espejar) ---------- */
 .guia-ludo-rincon { position: fixed; right: var(--g-esquina-x); bottom: var(--g-esquina-y); z-index: 1;
-  display: flex; flex-direction: column; align-items: flex-end; gap: var(--g-ludo-hueco); padding: 0; background: transparent; border: 0; cursor: pointer;
+  display: flex; flex-direction: column; align-items: center; gap: var(--g-ludo-hueco); padding: 0; background: transparent; border: 0; cursor: pointer;
   font: 600 var(--g-t-globo)/1.2 var(--g-fuente); transition: right var(--g-mueve) var(--g-ease-mueve); }
 .guia-ludo-rincon.entra { animation: guia-fundido 280ms var(--g-ease-sale) both; }
 .guia-ludo-rincon img { display: block; width: var(--g-ludo-ancho); height: var(--g-ludo-alto); object-fit: contain; transform: none;
   filter: drop-shadow(0 0 1px #fff) drop-shadow(0 0 1px #fff) drop-shadow(0 0 1.5px #fff) drop-shadow(0 4px 8px rgba(0, 8, 20, .35)); }
-.guia-ludo-rincon__etiqueta { display: inline-flex; align-items: center; justify-content: center; min-width: 155px; min-height: var(--g-boton-alto); padding: 0 20px;
-  background: var(--g-blanco); color: var(--g-primario); border: 3px solid var(--g-primario); border-radius: 28px; box-shadow: var(--g-sombra); white-space: nowrap; }
+.guia-ludo-rincon__etiqueta { display: inline-flex; align-items: center; justify-content: center; min-width: 0; min-height: 48px; padding: 0 16px; font-size: 18px;
+  background: var(--g-blanco); color: var(--g-primario); border: 3px solid var(--g-primario); border-radius: 24px; box-shadow: var(--g-sombra); white-space: nowrap; }
+#guia-raiz.grande .guia-ludo-rincon__etiqueta { font-size: 28.8px; }   /* = 1.125rem al 160 %, como guia-buho.css */
 .guia-ludo-rincon[aria-expanded="true"] .guia-ludo-rincon__etiqueta { background: var(--g-primario); color: var(--g-blanco); border-color: var(--g-blanco); box-shadow: 0 0 0 2px var(--g-primario), var(--g-sombra); }
 .guia-ludo-rincon:focus { outline: none; }
 .guia-ludo-rincon:focus-visible .guia-ludo-rincon__etiqueta, .guia-ludo-rincon[aria-expanded="true"]:focus-visible .guia-ludo-rincon__etiqueta { box-shadow: 0 0 0 3px var(--g-foco-hueco), 0 0 0 8px var(--g-foco); }

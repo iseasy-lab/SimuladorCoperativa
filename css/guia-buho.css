@@ -52,6 +52,16 @@
     --guia-indicador-izquierda: 1.25rem;
     --guia-indicador-abajo: 1.25rem;
     --guia-indicador-z: 999;
+
+    /* Esquina inferior DERECHA (Daniel, 17 dic 2026; v11/v12 de Rin): Ludo, el indicador y «Ver la guía» a 88 px
+       del borde derecho (16 px a la izquierda del engranaje .config-btn) y 16 px del borde de abajo. El JS
+       (js/guia-buho.js, actualizarEsquina) cambia --guia-esquina-derecha si aparece el aviso del código y calcula
+       --guia-esquina-globo (globos encima del botón), --guia-globo-max (login: no pisar la tarjeta) y la reserva abajo. */
+    --guia-esquina-derecha: calc(88px + env(safe-area-inset-right, 0px));
+    --guia-esquina-abajo: calc(16px + env(safe-area-inset-bottom, 0px));
+    --guia-esquina-globo: 184px;
+    --guia-esquina-mov: right 240ms cubic-bezier(.2, 0, 0, 1);
+    --guia-ludo-esquina: 96px;   /* Ludo de 96 × 83 px (6rem, como Valeria en 6bb2c2b) en la esquina, igual en todas las pantallas (Daniel, 17 dic) */
     --guia-ludo-sprite-ancho: 2.75rem;  /* el asistente redefine uno mayor */
 
     /* Diseño de Rin (pantalla 01) */
@@ -283,8 +293,9 @@
 /* ---------- Botón «Ver la guía otra vez» ---------- */
 .guia-buho-reabrir {
     position: fixed;
-    bottom: 1.25rem;
-    right: 6.5rem;               /* a la izquierda del botón de configuración del simulador */
+    bottom: var(--guia-esquina-abajo);
+    right: var(--guia-esquina-derecha);   /* a la izquierda del botón de configuración del simulador */
+    transition: var(--guia-esquina-mov);
     z-index: 999;                /* por debajo del panel de configuración (10000) */
     display: inline-flex;
     align-items: center;
@@ -393,36 +404,39 @@
 /* ---------- Indicador «¿Primera vez? Le ayudo» (esquina inferior izquierda, fijo: no mueve el login) ---------- */
 .guia-buho-indicador {
     position: fixed;
-    left: 1rem;
-    bottom: 1rem;
+    right: var(--guia-esquina-derecha);
+    left: auto;
+    bottom: var(--guia-esquina-abajo);
     z-index: var(--guia-indicador-z);
     display: flex;
-    align-items: flex-end;
-    gap: 0.375rem;
-    min-height: 3.5rem;
-    padding: 0 0.25rem 0 0;
+    flex-direction: column;       /* Ludo encima de la etiqueta, centrado (sin espejar) */
+    align-items: center;
+    gap: 0.125rem;
+    min-height: 48px;
+    padding: 0;
+    transition: var(--guia-esquina-mov);
     background: transparent;
     border: 0;
     border-radius: 1.125rem;
     cursor: pointer;
-    font: 600 1.25rem/1.2 var(--guia-fuente);
+    font: 600 1.125rem/1.2 var(--guia-fuente);
 }
 
 .guia-buho-indicador[hidden] { display: none; }
 
-.guia-buho-indicador .guia-buho-ludo-sprite { width: 6rem; margin-bottom: -0.125rem; }
+.guia-buho-indicador .guia-buho-ludo-sprite { width: var(--guia-ludo-esquina); margin-bottom: -0.125rem; }
 
 .guia-buho-indicador__etiqueta {
     display: inline-flex;
     align-items: center;
     gap: 0.5rem;
-    min-height: 3.5rem;
-    padding: 0 1.25rem;
-    margin-bottom: 0.625rem;
+    min-height: 48px;
+    padding: 0 16px;
+    margin-bottom: 0;
     background: var(--guia-fondo);
     color: var(--guia-primario);
-    border: 0.1875rem solid var(--guia-primario);
-    border-radius: 1.75rem;
+    border: 3px solid var(--guia-primario);
+    border-radius: 24px;
     box-shadow: var(--guia-sombra-rin);
     text-align: left;
     transition: background-color 150ms var(--guia-ease-std), color 150ms var(--guia-ease-std);
@@ -447,12 +461,15 @@
 .guia-buho--libre .guia-buho-aviso,
 .guia-buho-intro {
     position: fixed;
-    left: 1rem;
-    bottom: 6.5rem;
+    left: auto;
+    right: var(--guia-esquina-derecha);   /* encima de Ludo, con su borde derecho en el del botón */
+    bottom: var(--guia-esquina-globo);
     top: auto;
     width: 27.5rem;
-    max-width: calc(100vw - 2rem);
-    max-height: none;
+    max-width: min(calc(100vw - 2rem), var(--guia-globo-max, 100vw));
+    max-height: var(--guia-globo-alto-max, calc(100vh - 2rem));   /* cabe sobre Ludo; el texto se desplaza por dentro */
+    display: flex;
+    flex-direction: column;
     overflow: visible;
     padding: 1.25rem 1.5rem 1.375rem;
     background: var(--guia-fondo);
@@ -468,14 +485,16 @@
 .guia-buho-intro::before, .guia-buho-intro::after {
     content: "";
     position: absolute;
-    left: 2.5rem;
+    left: auto;
+    right: var(--guia-cola-derecha, 56px);   /* cola hacia el centro del botón y Ludo */
     bottom: -1.25rem;
     border: 12px solid transparent;
     border-top: 20px solid var(--guia-primario);
     border-bottom: 0;
 }
 .guia-buho-aviso::after, .guia-buho-intro::after {
-    left: 2.6875rem;
+    left: auto;
+    right: calc(var(--guia-cola-derecha, 56px) + 3px);
     bottom: -0.9375rem;
     border-width: 9px;
     border-top: 16px solid var(--guia-fondo);
@@ -484,6 +503,10 @@
 .guia-buho-aviso .guia-buho__titulo { margin: 0 0 0.5rem; }
 .guia-buho-aviso .guia-buho__texto { margin: 0 0 1rem; }
 .guia-buho-aviso .guia-buho__acciones { flex-direction: column; margin-top: 0; }
+.guia-buho-aviso > *, .guia-buho-intro > * { flex-shrink: 0; }
+.guia-buho-aviso > .guia-buho__texto,
+.guia-buho-intro > .guia-buho-intro__texto { flex-shrink: 1; min-height: 3rem; overflow-y: auto; }
+.guia-buho-aviso > .guia-buho__texto:focus-visible { outline: 3px solid var(--guia-foco); outline-offset: 2px; }
 .guia-buho-aviso .guia-buho__boton { width: 100%; }
 
 /* ---------- Intro corta del logo LudoLab: tarjeta junto al indicador, no modal ---------- */
@@ -647,13 +670,15 @@
 /* ---------- Ludo en la esquina (asistente) y su globo ---------- */
 .guia-buho-asistente {
     position: fixed;
-    left: 1rem;
-    bottom: 1rem;
+    right: var(--guia-esquina-derecha);
+    left: auto;
+    bottom: var(--guia-esquina-abajo);
     z-index: var(--guia-indicador-z);
+    transition: var(--guia-esquina-mov);
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: 0.125rem;
+    gap: 3px;
     min-width: 0;
     min-height: 0;
     padding: 0;
@@ -666,16 +691,21 @@
     color: var(--guia-primario);
 }
 .guia-buho-asistente[hidden], .guia-buho-mensaje[hidden] { display: none; }
-.guia-buho-asistente .guia-buho-ludo-sprite { width: 6rem; }
+.guia-buho-asistente .guia-buho-ludo-sprite { width: var(--guia-ludo-esquina); }
+.guia-buho-indicador .guia-buho-ludo-sprite, .guia-buho-asistente .guia-buho-ludo-sprite { height: 83px; }
 .guia-buho-asistente__nombre {
     display: inline-flex;
     align-items: center;
-    min-height: 3rem;
-    padding: 0 1rem;
+    justify-content: center;
+    min-width: 0;                /* mismo componente que «Ver la guía» de HU-G02 (guia-contactos.css) */
+    min-height: 48px;
+    box-sizing: border-box;
+    padding: 0 16px;
     background: var(--guia-fondo);
     color: var(--guia-primario);
-    border: 0.1875rem solid var(--guia-primario);
-    border-radius: 1.5rem;
+    border: 3px solid var(--guia-primario);
+    border-radius: 24px;
+    box-shadow: var(--guia-sombra-rin);
     white-space: nowrap;
     font-size: 1.125rem;
     font-weight: 600;
@@ -685,8 +715,10 @@
 .guia-buho-asistente:focus { outline: none; }
 .guia-buho-mensaje {
     position: fixed;
-    left: 8.5rem;
-    bottom: 4.375rem;
+    left: auto;
+    right: var(--guia-esquina-derecha);   /* encima de Ludo (no a su lado), borde derecho en el del botón */
+    bottom: var(--guia-esquina-globo);
+    transition: var(--guia-esquina-mov);
     z-index: var(--guia-indicador-z);
     max-width: 26.25rem;
     padding: 0.75rem 1rem;
@@ -701,13 +733,36 @@
 .guia-buho-mensaje::before, .guia-buho-mensaje::after {
     content: "";
     position: absolute;
-    left: -20px;
-    bottom: 18px;
-    border: 11px solid transparent;
-    border-right: 20px solid var(--guia-primario);
-    border-left: 0;
+    right: var(--guia-cola-derecha, 56px);   /* cola hacia abajo, al centro del botón y Ludo */
+    bottom: -20px;
+    border: 12px solid transparent;
+    border-top: 20px solid var(--guia-primario);
+    border-bottom: 0;
 }
-.guia-buho-mensaje::after { left: -15px; bottom: 21px; border-width: 8px; border-right: 16px solid var(--guia-fondo); }
+.guia-buho-mensaje::after { right: calc(var(--guia-cola-derecha, 56px) + 3px); bottom: -15px; border-width: 9px; border-top: 16px solid var(--guia-fondo); border-bottom: 0; }
+
+/* ---------- Espacio libre abajo (A47): Ludo no tapa lo último de la página ----------
+   El JS publica --guia-reserva-abajo (alto del botón + 16 + 16, en px CSS del body con zoom) solo con Ludo a la vista.
+   En el login solo hace falta si el botón se cruza con la tarjeta (--guia-reserva-abajo-login; si no, 0). */
+@media (min-width: 769px) {
+    html.guia-buho-reserva body .main-content { padding-bottom: max(100px, var(--guia-reserva-abajo, 0px)); }
+    html.guia-buho-reserva body.login-body { padding-bottom: var(--guia-reserva-abajo-login, 0px); }
+}
+
+/* ---------- Conector del globo al campo (cuando el globo pasa abajo a la izquierda para no taparlo) ---------- */
+.guia-buho-conector {
+    position: fixed;
+    left: 0;
+    top: 0;
+    width: 100vw;
+    height: 100vh;
+    overflow: visible;
+    pointer-events: none;
+    z-index: var(--guia-z);
+}
+.guia-buho-conector__halo { stroke: #ffffff; stroke-width: 7; stroke-linecap: round; }
+.guia-buho-conector__linea { stroke: var(--guia-primario); stroke-width: 3; stroke-linecap: round; }
+.guia-buho-conector__punto { fill: var(--guia-primario); stroke: #ffffff; stroke-width: 2; }
 
 /* ---------- Solo para lectores de pantalla ---------- */
 .guia-buho__solo-lectores {
@@ -758,6 +813,7 @@
         transform: none;
     }
 
+    .guia-buho-mensaje,
     .guia-buho *,
     .guia-buho-reabrir,
     .guia-buho-asistente,
@@ -788,8 +844,8 @@
     }
 
     .guia-buho-reabrir {
-        right: 5rem;
-        bottom: 1rem;
+        right: var(--guia-esquina-derecha);
+        bottom: var(--guia-esquina-abajo);
     }
 
     .guia-buho--libre .guia-buho-aviso,
@@ -807,23 +863,22 @@
     .guia-buho--libre .guia-buho__fila .guia-buho__buho { width: 4rem; }
 
     .guia-buho-asistente {
-        left: 0.75rem;
-        bottom: 0.75rem;
+        right: var(--guia-esquina-derecha);
+        bottom: var(--guia-esquina-abajo);
     }
 
     .guia-buho-indicador {
-        left: 0.75rem;
-        bottom: 0.75rem;
+        right: var(--guia-esquina-derecha);
+        bottom: var(--guia-esquina-abajo);
         max-width: calc(100vw - 1.5rem);
     }
 
-    .guia-buho-indicador .guia-buho-ludo-sprite { width: 4.5rem; }
+    .guia-buho-indicador .guia-buho-ludo-sprite { width: var(--guia-ludo-esquina); }
     .guia-buho-indicador__etiqueta { padding: 0 0.875rem; font-size: 1.125rem; }
 
     .guia-buho-mensaje {
-        left: 7.5rem;
-        bottom: 3.5rem;
-        max-width: calc(100vw - 8.5rem);
+        right: var(--guia-esquina-derecha);
+        max-width: calc(100vw - 1.5rem);
     }
 }
 
