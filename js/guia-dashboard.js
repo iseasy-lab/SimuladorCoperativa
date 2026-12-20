@@ -1,14 +1,8 @@
 /**
- * Guía de Ludo en la pantalla principal (Posición consolidada), HU-G04 «Ver el saldo y los movimientos
- * de una cuenta» (primera parte; la segunda está en js/guia-movimientos.js).
- * Sigue el patrón del inicio de sesión (HU-G01):
- *   1. La primera vez que el cliente entra a esta pantalla, la guía empieza sola (sin la pregunta
- *      «¿Primera vez? Le ayudo», que solo va en el login) y sin la intro del logo (HU-T07).
- *   2. Si ya la vio, completó o saltó, Ludo aparece directo en la esquina.
- *   3. Al terminar o saltar, Ludo vuela a la esquina y queda como asistente («Ver la guía», HU-T06).
- *
- * Usa GuiaBuho (js/guia-buho.js) en modo modal: el fondo se oscurece y solo queda resaltada la parte
- * que se explica. Todos los textos son fijos; no se lee ningún dato del cliente.
+ * Guía de Ludo en la pantalla principal (Posición consolidada), motor unificado con la tarjeta de HU-G02
+ * (Zip #1, 19 dic 2026). Flujo «Cómo revisar su inicio y saldos».
+ * La primera vez la guía empieza sola; después Ludo queda en la esquina con «Ver la guía».
+ * Todos los textos son fijos; no se lee ningún dato del cliente.
  */
 (function () {
     'use strict';
@@ -17,44 +11,51 @@
 
     var PASOS = [
         {
-            titulo: '¡Le doy la bienvenida!',
-            texto: 'Le muestro dónde ver su saldo y sus movimientos. Recuerde que esto es un simulador: ' +
-                'los datos y el dinero no son reales.',
-            posicion: 'centro'
+            titulo: 'Le damos la bienvenida',
+            texto: 'Esta es su pantalla de inicio. Aquí puede ver sus cuentas, su saldo y sus últimos movimientos. ' +
+                'Recuerde que esto es un simulador para practicar: los datos y el dinero que ve no son reales.',
+            ejemplo: 'Por ejemplo: puede aparecer una cuenta de ahorros con un saldo de $1.250,00 (es un dato ficticio).'
         },
         {
             selector: '.sidebar-menu',
-            titulo: 'Menú principal',
-            texto: 'Aquí están las operaciones: transferencias, pagos, cuentas y servicios. Pulse una para entrar.',
-            posicion: 'derecha'
+            tambien: ['.sidebar-menu a[href="accounts.html"]'],
+            titulo: 'Cómo llegar a «Cuentas»',
+            texto: 'A la izquierda de la pantalla está el menú principal, con las opciones del simulador. ' +
+                'Para ver sus cuentas, busque en ese menú la palabra «Cuentas» y pulse sobre ella. ' +
+                'Se abrirá la pantalla de cuentas, donde puede revisar sus cuentas y sus contactos.',
+            ejemplo: 'Por ejemplo: si quiere registrar a un familiar para transferirle dinero, entre primero a «Cuentas».'
         },
         {
             selector: '#accountsContainer',
             titulo: 'Sus cuentas',
-            texto: 'Cada recuadro es una de sus cuentas. Pulse una para ver sus datos y sus últimos movimientos.',
-            posicion: 'abajo'
+            texto: 'En esta parte de la pantalla cada recuadro es una de sus cuentas. Pulse un recuadro para ver ' +
+                'los datos de esa cuenta y sus últimos movimientos.',
+            ejemplo: 'Por ejemplo: si tiene una cuenta de ahorros y una corriente, verá dos recuadros, uno para cada una.'
         },
         {
             selector: '.account-info-panel',
             titulo: 'Su saldo',
-            texto: 'El «Saldo Disponible» es el dinero que puede usar ahora. El «Saldo Contable» incluye ' +
-                'además el dinero que todavía se está procesando, por eso a veces es distinto.',
-            ejemplo: 'Por ejemplo: si le depositan un cheque, primero sube el saldo contable y luego el disponible.',
-            posicion: 'derecha'
+            texto: 'El «Saldo Disponible» es el dinero que puede usar en este momento. El «Saldo Contable» es el ' +
+                'total de su cuenta, e incluye también el dinero que todavía se está procesando; por eso a veces ' +
+                'los dos saldos son distintos.',
+            ejemplo: 'Por ejemplo: si le depositan un cheque, primero sube el «Saldo Contable» y, cuando el banco lo confirma, sube el «Saldo Disponible».'
         },
         {
             selector: '.transactions',
-            titulo: 'Últimos movimientos',
-            texto: 'Aquí ve lo último que entró o salió de su cuenta. Pulse «Ver todas» para buscar ' +
-                'todos sus movimientos por fechas.',
-            posicion: 'abajo'
+            tambien: ['.transactions .ver-todas'],
+            titulo: 'Sus últimos movimientos',
+            texto: 'Aquí ve lo último que entró o salió de su cuenta. Si quiere buscar movimientos de otras fechas, ' +
+                'pulse «Ver todas», arriba a la derecha de esta lista.',
+            ejemplo: 'Por ejemplo: el pago de la luz del mes pasado o la pensión que recibió esta semana.'
         },
         {
             selector: '.user-profile',
+            tambien: ['#logout'],
             titulo: 'Salir con seguridad',
-            texto: 'Aquí aparece su nombre. Cuando termine, pulse el botón de la flecha para cerrar su sesión ' +
-                'y mantener su cuenta protegida.',
-            posicion: 'abajo'
+            texto: 'Arriba a la derecha aparece su nombre. Cuando termine, pulse el botón de la flecha que está ' +
+                'junto a su nombre para cerrar su sesión. Así nadie más podrá ver su información, sobre todo si ' +
+                'usa una computadora compartida.',
+            ejemplo: 'Por ejemplo: al terminar de revisar su saldo en la computadora de un familiar, cierre siempre su sesión.'
         }
     ];
 
@@ -69,43 +70,30 @@
 
     var guia = window.GuiaBuho.crear({
         id: 'dashboard',
-        usuario: nombreDeUsuario(),          // la clave guarda un resumen SHA-256, nunca el nombre
+        unificada: true,
+        flujo: 'Cómo revisar su inicio y saldos',
+        usuario: nombreDeUsuario(),
         buho: '../assets/guia/buho-ludolab.png',
         ludo: '../assets/ludo/',
-        margenSuperior: 110,                 // altura aproximada del encabezado fijo
-        asistente: true,
-        textos: {
-            anuncioFin: 'Terminó la guía.',
-            anuncioSalto: 'Salió de la guía.'
-        },
+        margenSuperior: 110,
+        asistente: { mensaje: 'Estaré aquí para ayudarle' },
         pasos: PASOS
     });
 
-    // El indicador «¿Primera vez? Le ayudo» solo sale en el inicio de sesión. Aquí la guía empieza
-    // sola la primera vez que el cliente entra a la pantalla; después Ludo queda en la esquina.
     function empezar() {
         guia.listo.then(function () {
-            if (guia.yaVista()) {
-                guia.mostrarAsistente({ vuelo: false });
-            } else {
-                guia.iniciar();
-            }
+            if (guia.yaVista()) { guia.mostrarAsistente({ vuelo: false }); } else { guia.iniciar(); }
         });
     }
 
     function arrancar() {
-        // Si la sesión no es válida, dashboard.js lleva al login: no se muestra nada.
         var autenticado = false;
         try { autenticado = !!localStorage.getItem('isAuthenticated'); } catch (e) { autenticado = false; }
         if (!autenticado) { return; }
         window.setTimeout(empezar, 700);
     }
 
-    window.guiaBuhoDashboard = guia;  // útil para pruebas: guiaBuhoDashboard.reiniciar()
+    window.guiaBuhoDashboard = guia;
 
-    if (document.readyState === 'complete') {
-        arrancar();
-    } else {
-        window.addEventListener('load', arrancar);
-    }
+    if (document.readyState === 'complete') { arrancar(); } else { window.addEventListener('load', arrancar); }
 })();

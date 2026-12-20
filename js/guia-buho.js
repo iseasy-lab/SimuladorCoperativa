@@ -1714,6 +1714,599 @@
         return api;
     }
 
+    /* =====================================================================
+       Motor unificado (Zip #1, 19 dic 2026): tarjeta con el diseño de HU-G02 para login, inicio y movimientos.
+       Se activa solo con config.unificada === true; las demás guías (Valeria: guia-tarjeta.js) siguen usando
+       el motor anterior sin cambios. Guía por pantalla, no interactiva: velo con recorte, cuerpo inert,
+       Anterior / Siguiente / Salir, Escuchar, seguimiento contextual y globo «¿Necesita ayuda?».
+       Privacidad: solo mira si un campo está vacío o tiene la clase .error; nunca guarda lo escrito.
+       ===================================================================== */
+    function crearUnificada(config) {
+        var base = crearOriginal(config);
+        var flujo = String(config.flujo || '');
+        var defs = Array.isArray(config.pasos) ? config.pasos : [];
+        var login = config.modo === 'no-bloqueante';
+        var raizDoc = document.documentElement;
+        raizDoc.classList.add('guia-buho-unificada');
+
+        var activo = false, confirmando = false, indice = 0, lista = [];
+        var ui = null, focoPrevio = null, inertados = [], pendiente = 0;
+        var pasoInicio = null;          // paso pedido al abrir (desde «¿Necesita ayuda?»)
+        var descartados = {};           // campos cuyo «¿Necesita ayuda?» se cerró con ✕
+        var ayudaGlobo = null, temporizadorQuieto = 0, campoQuieto = null, temporizadorVigilar = 0;
+
+        function grande() { return (parseFloat(global.getComputedStyle(raizDoc).fontSize) || 16) >= 24; }
+        function decir(t) {
+            var a = ui && ui.vivo;
+            if (!a) { return; }
+            a.textContent = '';
+            global.setTimeout(function () { if (ui) { ui.vivo.textContent = t; } }, 60);
+        }
+        function svgIcono(d) { return icono(d); }
+        var IC = {
+            altavoz: 'M4 9v6h4l5 4V5L8 9H4zM16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12',
+            pausa: 'M8 5v14M16 5v14'
+        };
+
+        /* --- pasos --- */
+        function selectoresDe(def) {
+            var s = [];
+            if (def.selector) { s.push(def.selector); }
+            (def.tambien || []).forEach(function (x) { s.push(x); });
+            return s;
+        }
+        function nodosDe(def) {
+            var salida = [];
+            selectoresDe(def).forEach(function (sel) {
+                var n = buscar(sel);
+                if (n && esVisible(n)) { salida.push(n); }
+            });
+            return salida;
+        }
+        function resolver() {
+            var salida = [];
+            defs.forEach(function (def, i) {
+                if (!def) { return; }
+                var nodos = nodosDe(def);
+                if (selectoresDe(def).length && !nodos.length) { return; }   // oculto o ausente: se salta
+                salida.push({ def: def, nodos: nodos, i: i });
+            });
+            return salida;
+        }
+        function union(nodos) {
+            var u = null;
+            nodos.forEach(function (n) {
+                var b = n.getBoundingClientRect();
+                if (b.width < 1 || b.height < 1) { return; }
+                if (!u) { u = { x: b.left, y: b.top, r: b.right, b: b.bottom }; return; }
+                u.x = Math.min(u.x, b.left); u.y = Math.min(u.y, b.top);
+                u.r = Math.max(u.r, b.right); u.b = Math.max(u.b, b.bottom);
+            });
+            return u ? { x: u.x, y: u.y, w: u.r - u.x, h: u.b - u.y } : null;
+        }
+
+        /* --- seguimiento contextual: campos --- */
+        function campoDe(def) { return def.campo ? buscar(def.campo) : null; }
+        function vacio(n) { return !n || String(n.value == null ? '' : n.value).trim() === ''; }
+        function completo(def) {
+            var n = campoDe(def);
+            if (!n) { return true; }
+            if (typeof def.completo === 'function') { try { return !!def.completo(n); } catch (e) { return true; } }
+            return !vacio(n) && !n.classList.contains('error');
+        }
+        // Primer paso cuyo campo está pendiente; si todos están completos, el paso del botón final.
+        function pasoPendiente() {
+            var conCampo = lista.filter(function (p) { return !!p.def.campo; });
+            for (var i = 0; i < conCampo.length; i++) { if (!completo(conCampo[i].def)) { return lista.indexOf(conCampo[i]); } }
+            if (!conCampo.length) { return 0; }
+            for (var k = 0; k < lista.length; k++) { if (lista[k].def.botonFinal) { return k; } }
+            return lista.length - 1;
+        }
+        function pasoDeCampo(n) {
+            for (var k = 0; k < defs.length; k++) {
+                var c = defs[k].campo ? buscar(defs[k].campo) : null;
+                if (c && (c === n || c.contains(n))) { return defs[k]; }
+            }
+            return null;
+        }
+
+        /* --- audio (Web Speech API, es-419, 0,85×). Nunca suena solo. --- */
+        var audio = { estado: 'listo', voz: null };
+        function hayVoz() { return !!(global.speechSynthesis && typeof global.SpeechSynthesisUtterance === 'function'); }
+        function vozEs() {
+            try {
+                var vs = global.speechSynthesis.getVoices() || [];
+                var pref = ['es-419', 'es-us', 'es-mx', 'es-ec', 'es-co', 'es-es'];
+                for (var i = 0; i < pref.length; i++) {
+                    for (var j = 0; j < vs.length; j++) { if ((vs[j].lang || '').replace('_', '-').toLowerCase() === pref[i]) { return vs[j]; } }
+                }
+                for (var k = 0; k < vs.length; k++) { if (/^es/i.test(vs[k].lang || '')) { return vs[k]; } }
+            } catch (e) { /* sin voces */ }
+            return null;
+        }
+        function pintarAudio() {
+            if (!ui || !ui.audio) { return; }
+            var t = audio.estado === 'sonando' ? 'Pausar' : (audio.estado === 'pausado' ? 'Continuar' : 'Escuchar');
+            ui.audioTexto.textContent = t;
+            ui.audio.setAttribute('aria-pressed', audio.estado === 'sonando' ? 'true' : 'false');
+            ui.audio.setAttribute('data-estado', audio.estado);
+            var viejo = ui.audio.querySelector('svg');
+            var nuevo = svgIcono(audio.estado === 'sonando' ? IC.pausa : IC.altavoz);
+            if (viejo) { ui.audio.replaceChild(nuevo, viejo); } else { ui.audio.insertBefore(nuevo, ui.audio.firstChild); }
+        }
+        function pararAudio() {
+            var habia = audio.estado !== 'listo';
+            audio.estado = 'listo';
+            if (audio.voz) { audio.voz.onend = null; audio.voz.onerror = null; audio.voz = null; }
+            if (habia && hayVoz()) { try { global.speechSynthesis.cancel(); } catch (e) { /* nada */ } }
+            pintarAudio();
+        }
+        function guion() {
+            if (!ui) { return ''; }
+            if (confirmando) { return '¿Desea salir de la guía?'; }
+            var d = lista[indice].def;
+            var partes = [d.titulo, d.texto, d.ejemplo];
+            if (d.nota) { partes.push((d.nota.tipo === 'importante' ? 'Importante: ' : 'Nota: ') + d.nota.texto); }
+            return partes.filter(Boolean).join('. ');
+        }
+        function alternarAudio() {
+            if (!hayVoz()) { return; }
+            var s = global.speechSynthesis;
+            if (audio.estado === 'listo') {
+                try {
+                    var texto = guion();
+                    var u = new global.SpeechSynthesisUtterance(texto);
+                    u.lang = 'es-419'; u.rate = 0.85;
+                    var v = vozEs(); if (v) { u.voice = v; }
+                    u.onend = u.onerror = function () { if (audio.voz === u) { audio.voz = null; audio.estado = 'listo'; pintarAudio(); } };
+                    audio.voz = u;
+                    audio.ciclos = Math.max(2, Math.ceil(texto.length / (14 * 0.85) / 0.6));
+                    s.cancel();
+                    s.speak(u);
+                    audio.estado = 'sonando';
+                } catch (e) { audio.estado = 'listo'; }
+            } else if (audio.estado === 'sonando') {
+                try { s.pause(); } catch (e) { /* nada */ }
+                audio.estado = 'pausado';
+            } else {
+                try { s.resume(); } catch (e) { /* nada */ }
+                audio.estado = 'sonando';
+            }
+            pintarAudio();
+            if (ui && ui.audio && audio.ciclos) { ui.audio.style.setProperty('--g-ondas-ciclos', String(audio.ciclos)); }
+        }
+
+        /* --- DOM --- */
+        function botonU(clase, texto, ic, acc) {
+            var b = el('button', 'guia-u-btn ' + clase);
+            b.type = 'button';
+            if (ic) { b.appendChild(svgIcono(ic)); }
+            b.appendChild(el('span', null, texto));
+            if (acc) { b.setAttribute('data-acc', acc); }
+            return b;
+        }
+        function notaU(nota) {
+            if (!nota || !nota.texto) { return null; }
+            var imp = nota.tipo === 'importante';
+            var a = el('aside', 'guia-u-nota' + (imp ? ' guia-u-nota--importante' : ''));
+            a.setAttribute('aria-label', imp ? 'Importante' : 'Nota');
+            var p = el('p', 'guia-u-nota__texto');
+            var rot = el('span', 'guia-u-nota__rotulo');
+            var ic = el('span', 'guia-u-nota__icono', imp ? '!' : 'i');
+            ic.setAttribute('aria-hidden', 'true');
+            rot.appendChild(ic);
+            rot.appendChild(document.createTextNode(imp ? 'Importante:' : 'Nota:'));
+            p.appendChild(rot);
+            p.appendChild(document.createTextNode(' ' + nota.texto));
+            a.appendChild(p);
+            return a;
+        }
+        function construir() {
+            var raiz = el('div', 'guia-u' + (grande() ? ' grande' : ''));
+            var foco = el('div', 'guia-u-foco');
+            foco.setAttribute('aria-hidden', 'true');
+            var panel = el('div', 'guia-u-panel');
+            panel.setAttribute('role', 'dialog');
+            panel.setAttribute('aria-modal', 'true');
+            var globo = el('div', 'guia-u-globo');
+            panel.appendChild(globo);
+            var vivo = el('div', 'guia-buho__solo-lectores');
+            vivo.setAttribute('aria-live', 'polite');
+            raiz.appendChild(foco); raiz.appendChild(panel); raiz.appendChild(vivo);
+            var conector = crearConector(raiz);
+            conector.svg.classList.add('guia-u-conector');
+            return { raiz: raiz, foco: foco, panel: panel, globo: globo, vivo: vivo, conector: conector, audio: null };
+        }
+
+        function pintarPanel() {
+            var globo = ui.globo;
+            globo.textContent = '';
+            ui.audio = null;
+            var cab = el('div', 'guia-u-cab');
+            var cuerpo, acciones = el('div', 'guia-u-acciones');
+            if (confirmando) {
+                cab.appendChild(el('p', 'guia-u-cab__flujo', flujo));
+                var t = el('h2', 'guia-u-titulo', '¿Desea salir de la guía?');
+                t.id = 'guia-u-titulo'; t.tabIndex = -1;
+                globo.appendChild(cab); globo.appendChild(t);
+                cuerpo = el('div', 'guia-u-desplaza');
+                cuerpo.appendChild(el('p', 'guia-u-texto', 'Puede volver a abrirla cuando quiera con el botón «Ver la guía».'));
+                globo.appendChild(cuerpo);
+                acciones.classList.add('guia-u-acciones--confirmar');
+                acciones.appendChild(botonU('guia-u-btn--primario', 'Seguir con la guía', null, 'seguir'));
+                acciones.appendChild(botonU('guia-u-btn--secundario', 'Sí, salir', null, 'salir'));
+                ui.panel.setAttribute('role', 'alertdialog');
+            } else {
+                var d = lista[indice].def;
+                cab.appendChild(el('p', 'guia-u-cab__flujo', flujo));
+                cab.appendChild(el('p', 'guia-u-cab__paso', 'Paso ' + (indice + 1) + ' de ' + lista.length));
+                var salir = botonU('guia-u-btn--salir', 'Salir', null, 'pedir-salir');
+                salir.insertBefore(el('span', null, '✕'), salir.firstChild).setAttribute('aria-hidden', 'true');
+                cab.appendChild(salir);
+                globo.appendChild(cab);
+                var fila = el('div', 'guia-u-titulo-fila');
+                var h = el('h2', 'guia-u-titulo', d.titulo || '');
+                h.id = 'guia-u-titulo'; h.tabIndex = -1;
+                fila.appendChild(h);
+                if (hayVoz()) {
+                    var a = el('button', 'guia-u-audio');
+                    a.type = 'button';
+                    a.setAttribute('data-acc', 'audio');
+                    ui.audioTexto = el('span', 'guia-u-audio__texto', 'Escuchar');
+                    a.appendChild(ui.audioTexto);
+                    var ondas = el('span', 'guia-u-audio__ondas');
+                    ondas.setAttribute('aria-hidden', 'true');
+                    ondas.appendChild(el('i')); ondas.appendChild(el('i')); ondas.appendChild(el('i'));
+                    a.appendChild(ondas);
+                    fila.appendChild(a);
+                    ui.audio = a;
+                }
+                globo.appendChild(fila);
+                cuerpo = el('div', 'guia-u-desplaza');
+                var tx = el('p', 'guia-u-texto', d.texto || '');
+                tx.id = 'guia-u-texto';
+                cuerpo.appendChild(tx);
+                if (d.ejemplo) { cuerpo.appendChild(el('p', 'guia-u-ejemplo', d.ejemplo)); }
+                var nt = notaU(d.nota); if (nt) { cuerpo.appendChild(nt); }
+                globo.appendChild(cuerpo);
+                var ultimo = indice === lista.length - 1;
+                var atras = botonU('guia-u-btn--secundario', 'Anterior', ICONO.atras, 'atras');
+                if (indice === 0) { atras.setAttribute('aria-disabled', 'true'); }
+                acciones.appendChild(atras);
+                acciones.appendChild(botonU('guia-u-btn--primario', ultimo ? 'Terminar' : 'Siguiente', ultimo ? ICONO.ok : ICONO.sig, 'siguiente'));
+                ui.panel.setAttribute('role', 'dialog');
+                pintarAudio();
+            }
+            globo.appendChild(acciones);
+            ui.panel.setAttribute('aria-labelledby', 'guia-u-titulo');
+            ui.panel.setAttribute('aria-describedby', confirmando ? '' : 'guia-u-texto');
+        }
+
+        /* --- colocación --- */
+        function colocar() {
+            if (!activo || !ui) { return; }
+            ui.raiz.classList.toggle('grande', grande());
+            var actual = lista[indice];
+            actual.nodos = nodosDe(actual.def);
+            var r = union(actual.nodos);
+            var f = ui.foco;
+            if (r) {
+                var m = 8;
+                f.style.setProperty('--foco-x', Math.round(r.x - m) + 'px');
+                f.style.setProperty('--foco-y', Math.round(r.y - m) + 'px');
+                f.style.setProperty('--foco-w', Math.round(r.w + m * 2) + 'px');
+                f.style.setProperty('--foco-h', Math.round(r.h + m * 2) + 'px');
+                f.className = 'guia-u-foco visible';
+            } else {
+                f.className = 'guia-u-foco visible sin-recorte';
+            }
+            var panel = ui.panel;
+            panel.classList.remove('izquierda', 'sin-cola');
+            panel.style.left = ''; panel.style.top = ''; panel.style.right = ''; panel.style.bottom = '';
+            ui.conector.svg.style.display = 'none';
+            var vw = raizDoc.clientWidth, vh = global.innerHeight;
+            var g = panel.getBoundingClientRect();
+            var G = { x: g.left, y: g.top, w: g.width, h: g.height };
+            var zona = r ? crecer(r, 18) : null;
+            var av = rectAviso();
+            var choca = function (c) {
+                return (zona && chocan(c, zona, 0)) || (av && chocan(c, crecer(av, 8), 0));
+            };
+            if (!choca(G)) { return; }
+            // Abajo a la izquierda, sin cola, con conector hacia lo resaltado.
+            panel.classList.add('izquierda', 'sin-cola');
+            g = panel.getBoundingClientRect();
+            var c2 = { x: g.left, y: g.top, w: g.width, h: g.height };
+            if (choca(c2)) {
+                // Si abajo a la izquierda tampoco cabe libre, se sube encima de lo resaltado si hay sitio; si no, se queda.
+                if (zona && zona.y - 16 - c2.h >= 8) {
+                    panel.style.bottom = 'auto';
+                    panel.style.top = Math.round(zona.y - 16 - c2.h) + 'px';
+                }
+            }
+            g = panel.getBoundingClientRect();
+            if (zona && g.right > 0) {
+                dibujarConector(ui.conector, { x: g.left, y: g.top, w: g.width, h: g.height }, zona);
+            }
+            void vw;
+        }
+        function reposicionarU() {
+            if (pendiente) { return; }
+            pendiente = global.requestAnimationFrame(function () { pendiente = 0; colocar(); });
+        }
+        function traerAVista() {
+            var n = lista[indice].nodos[0];
+            if (!n || esFijo(n)) { return; }
+            var b = n.getBoundingClientRect();
+            if (b.top >= 16 && b.bottom <= global.innerHeight - 16) { return; }
+            try { n.scrollIntoView({ block: 'center', behavior: reducirMovimiento() ? 'auto' : 'smooth' }); } catch (e) { n.scrollIntoView(); }
+        }
+
+        function pintar() {
+            pararAudio();
+            pintarPanel();
+            traerAVista();
+            colocar();
+            global.setTimeout(colocar, 350);   // tras el desplazamiento suave
+            var h = ui.globo.querySelector('.guia-u-titulo');
+            if (h) { h.focus({ preventScroll: true }); }
+        }
+        function ir(n) {
+            if (!activo || confirmando) { return; }
+            n = limitar(n, 0, lista.length - 1);
+            // revalidar: si el destino desapareció, se salta en la misma dirección
+            var dir = n >= indice ? 1 : -1;
+            lista = resolver();
+            if (!lista.length) { cerrarU(null); return; }
+            indice = Math.min(n, lista.length - 1);
+            void dir;
+            pintar();
+        }
+        function confirmarU(mostrar) {
+            if (!activo) { return; }
+            confirmando = mostrar;
+            pintarPanel();
+            colocar();
+            var b = ui.globo.querySelector(mostrar ? '[data-acc="seguir"]' : '.guia-u-titulo');
+            if (b) { b.focus({ preventScroll: true }); }
+        }
+
+        /* --- teclado y fondo --- */
+        function enfocablesU() {
+            return Array.prototype.filter.call(ui.panel.querySelectorAll('button'), function (b) { return !b.disabled; });
+        }
+        function alTeclearU(e) {
+            if (!activo) { return; }
+            if (e.key === 'Escape' || e.key === 'Esc') {
+                e.preventDefault(); e.stopPropagation();
+                confirmarU(!confirmando);
+                return;
+            }
+            if (e.key === 'Tab') {
+                var bs = enfocablesU();
+                if (!bs.length) { e.preventDefault(); return; }
+                var dentro = ui.panel.contains(document.activeElement);
+                var i = bs.indexOf(document.activeElement);
+                if (!dentro || i < 0) { e.preventDefault(); bs[0].focus(); return; }
+                if (e.shiftKey && i === 0) { e.preventDefault(); bs[bs.length - 1].focus(); }
+                else if (!e.shiftKey && i === bs.length - 1) { e.preventDefault(); bs[0].focus(); }
+                return;
+            }
+            if (!confirmando && !e.altKey && !e.ctrlKey && !e.metaKey && e.target && !/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) {
+                if (e.key === 'ArrowRight' && indice < lista.length - 1) { e.preventDefault(); ir(indice + 1); }
+                if (e.key === 'ArrowLeft' && indice > 0) { e.preventDefault(); ir(indice - 1); }
+            }
+        }
+        function alEnfocarU(e) {
+            if (activo && ui && !ui.panel.contains(e.target)) {
+                var bs = enfocablesU();
+                if (bs.length) { bs[0].focus({ preventScroll: true }); }
+            }
+        }
+        function aislar() {
+            inertados = [];
+            Array.prototype.forEach.call(raizDoc.children, function (hijo) {
+                if (hijo === ui.raiz || hijo.inert) { return; }
+                hijo.inert = true;
+                inertados.push(hijo);
+            });
+        }
+        function liberar() { inertados.forEach(function (h) { h.inert = false; }); inertados = []; }
+
+        function alClicPanel(e) {
+            var b = e.target.closest('button');
+            if (!b || !ui.panel.contains(b)) { return; }
+            var a = b.getAttribute('data-acc');
+            if (a === 'audio') { alternarAudio(); }
+            else if (a === 'atras') { if (b.getAttribute('aria-disabled') !== 'true') { ir(indice - 1); } }
+            else if (a === 'siguiente') { if (indice >= lista.length - 1) { cerrarU('completada'); } else { ir(indice + 1); } }
+            else if (a === 'pedir-salir') { confirmarU(true); }
+            else if (a === 'seguir') { confirmarU(false); }
+            else if (a === 'salir') { cerrarU('saltada'); }
+        }
+
+        function iniciarU() {
+            if (activo) { return false; }
+            lista = resolver();
+            if (!lista.length) { return false; }
+            ocultarAyudaDiscreta();
+            base.ocultarAyuda();
+            base.ocultarIndicador();
+            base.ocultarAsistente();
+            if (pasoInicio != null) {
+                var k = -1;
+                lista.forEach(function (p, j) { if (p.def === pasoInicio) { k = j; } });
+                indice = k >= 0 ? k : pasoPendiente();
+            } else {
+                indice = pasoPendiente();
+            }
+            pasoInicio = null;
+            confirmando = false;
+            focoPrevio = document.activeElement;
+            ui = construir();
+            ui.panel.addEventListener('click', alClicPanel);
+            raizDoc.appendChild(ui.raiz);
+            activo = true;
+            aislar();
+            document.addEventListener('keydown', alTeclearU, true);
+            document.addEventListener('focusin', alEnfocarU, true);
+            global.addEventListener('resize', reposicionarU);
+            global.addEventListener('scroll', reposicionarU, true);
+            pintar();
+            return true;
+        }
+        function cerrarU(estado) {
+            if (!activo) { return; }
+            pararAudio();
+            activo = false;
+            confirmando = false;
+            document.removeEventListener('keydown', alTeclearU, true);
+            document.removeEventListener('focusin', alEnfocarU, true);
+            global.removeEventListener('resize', reposicionarU);
+            global.removeEventListener('scroll', reposicionarU, true);
+            if (pendiente) { global.cancelAnimationFrame(pendiente); pendiente = 0; }
+            liberar();
+            if (ui.raiz.parentNode) { ui.raiz.parentNode.removeChild(ui.raiz); }
+            ui = null;
+            if (estado) { base.guardarEstado(estado); }
+            // Ludo vuelve a la esquina: vuelo solo en el login; en la banca, fundido. Globo «Estaré aquí para ayudarle» 10 s.
+            base.mostrarAsistente({ vuelo: !!estado && login, fundido: true, mensaje: !!estado });
+            var destino = focoPrevio;
+            focoPrevio = null;
+            if (!destino || !document.contains(destino) || destino === document.body) { destino = document.getElementById('guiaBuhoAsistente'); }
+            if (destino && typeof destino.focus === 'function') { try { destino.focus({ preventScroll: true }); } catch (e) { /* */ } }
+            if (typeof config.alCerrar === 'function') { try { config.alCerrar(estado); } catch (e) { /* */ } }
+        }
+
+        /* --- globo discreto «¿Necesita ayuda?» (sin velo, solo con la guía cerrada) --- */
+        function ocultarAyudaDiscreta() {
+            global.clearTimeout(temporizadorQuieto); temporizadorQuieto = 0;
+            global.clearTimeout(temporizadorVigilar); temporizadorVigilar = 0;
+            if (ayudaGlobo && ayudaGlobo.parentNode) { ayudaGlobo.parentNode.removeChild(ayudaGlobo); }
+            ayudaGlobo = null;
+        }
+        function guiaAbierta() {
+            return activo || !!document.querySelector('.guia-buho-intro, .guia-buho-aviso, .guia-ludo-vuelo');
+        }
+        function mostrarAyudaDiscreta(campo) {
+            var def = pasoDeCampo(campo);
+            if (!def || guiaAbierta()) { return; }
+            var clave = def.campo;
+            if (descartados[clave]) { return; }
+            if (ayudaGlobo && ayudaGlobo.getAttribute('data-campo') === clave) { return; }
+            ocultarAyudaDiscreta();
+            var g = el('div', 'guia-u-ayuda');
+            g.setAttribute('role', 'dialog');
+            g.setAttribute('aria-labelledby', 'guia-u-ayuda-titulo');
+            g.setAttribute('data-campo', clave);
+            var cab = el('div', 'guia-u-ayuda__cab');
+            var t = el('p', 'guia-u-ayuda__titulo', '¿Necesita ayuda?');
+            t.id = 'guia-u-ayuda-titulo';
+            var x = el('button', 'guia-u-ayuda__cerrar', '✕');
+            x.type = 'button';
+            x.setAttribute('aria-label', 'Cerrar la ayuda');
+            cab.appendChild(t); cab.appendChild(x);
+            g.appendChild(cab);
+            var cuerpo = el('div', 'guia-u-ayuda__cuerpo');
+            cuerpo.appendChild(el('p', 'guia-u-ayuda__texto', def.ayuda || 'Ludo puede explicarle este paso con calma.'));
+            var si = el('button', 'guia-u-ayuda__si', 'Sí, abrir la guía');
+            si.type = 'button';
+            cuerpo.appendChild(si);
+            g.appendChild(cuerpo);
+            x.addEventListener('click', function () { descartados[clave] = true; ocultarAyudaDiscreta(); campo.focus({ preventScroll: true }); });
+            si.addEventListener('click', function () {
+                ocultarAyudaDiscreta();
+                pasoInicio = def;
+                if (!iniciarU()) { pasoInicio = null; }
+            });
+            raizDoc.appendChild(g);
+            ayudaGlobo = g;
+            // Se vigila el campo: al escribir o corregir, el globo desaparece.
+            var valor0 = campo.value, error0 = campo.classList.contains('error');
+            (function vigilar() {
+                if (!ayudaGlobo) { return; }
+                if (activo || campo.value !== valor0 || (error0 && !campo.classList.contains('error')) || !esVisible(campo)) {
+                    ocultarAyudaDiscreta(); return;
+                }
+                temporizadorVigilar = global.setTimeout(vigilar, 300);
+            })();
+        }
+        function alEnfocarCampo(e) {
+            global.clearTimeout(temporizadorQuieto); temporizadorQuieto = 0;
+            var def = pasoDeCampo(e.target);
+            campoQuieto = def ? buscar(def.campo) : null;
+            if (!campoQuieto || activo) { return; }
+            var c = campoQuieto;
+            temporizadorQuieto = global.setTimeout(function () {
+                temporizadorQuieto = 0;
+                if (document.activeElement === c && vacio(c) && !activo) { mostrarAyudaDiscreta(c); }
+            }, 12000);
+        }
+        function alSalirCampo(e) {
+            if (campoQuieto && e.target === campoQuieto) { global.clearTimeout(temporizadorQuieto); temporizadorQuieto = 0; }
+            // Error de validación: el simulador marca el campo con .error (login.js, al salir del campo o al enviar).
+            var c = e.target;
+            global.setTimeout(function () {
+                if (c && c.classList && c.classList.contains('error') && pasoDeCampo(c)) { mostrarAyudaDiscreta(c); }
+            }, 0);
+        }
+        function alEscribir(e) {
+            if (campoQuieto && e.target === campoQuieto) {
+                global.clearTimeout(temporizadorQuieto); temporizadorQuieto = 0;
+                if (!vacio(campoQuieto)) { campoQuieto = null; }
+            }
+        }
+        function alEnviar() {
+            // Tras validar el envío: primer campo con .error.
+            global.setTimeout(function () {
+                for (var k = 0; k < defs.length; k++) {
+                    var c = defs[k].campo ? buscar(defs[k].campo) : null;
+                    if (c && c.classList.contains('error')) { mostrarAyudaDiscreta(c); return; }
+                }
+            }, 0);
+        }
+        // El botón de Ludo en la esquina llama al iniciar interno: se intercepta en fase de captura.
+        document.addEventListener('click', function (e) {
+            var b = e.target && e.target.closest ? e.target.closest('.guia-buho-asistente') : null;
+            if (!b) { return; }
+            e.preventDefault();
+            e.stopImmediatePropagation();
+            iniciarU();
+        }, true);
+
+        if (defs.some(function (d) { return d && d.campo; })) {
+            document.addEventListener('focusin', alEnfocarCampo, true);
+            document.addEventListener('focusout', alSalirCampo, true);
+            document.addEventListener('input', alEscribir, true);
+            Array.prototype.forEach.call(document.forms, function (f) { f.addEventListener('submit', alEnviar); });
+        }
+
+        /* --- franja azul suave en el globo en reposo de Ludo («Estaré aquí para ayudarle») --- */
+        var mensaje = document.querySelector('.guia-buho-mensaje');
+        if (mensaje && !mensaje.querySelector('.guia-u-mensaje__cab')) {
+            var franja = el('div', 'guia-u-mensaje__cab', 'Ludo');
+            franja.setAttribute('aria-hidden', 'true');
+            mensaje.insertBefore(franja, mensaje.firstChild);
+            mensaje.classList.add('guia-u-mensaje');
+        }
+
+        var api = {};
+        Object.keys(base).forEach(function (k) { api[k] = base[k]; });
+        api.iniciar = iniciarU;
+        api.estaActiva = function () { return activo; };
+        api.cerrar = function () { cerrarU(null); };
+        api.iniciarSiPendiente = function () {
+            return base.listo.then(function () { return base.yaVista() ? false : iniciarU(); });
+        };
+        return api;
+    }
+    var crearOriginal = crear;
+    crear = function (config) {
+        if (config && config.unificada) { return crearUnificada(config); }
+        return crearOriginal(config);
+    };
+
+
     global.GuiaBuho = {
         crear: crear,
         contadorErrores: contadorErrores,
