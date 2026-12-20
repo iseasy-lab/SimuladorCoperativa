@@ -63,7 +63,7 @@
         asistenteNombre: 'Ver la guía',
         asistenteMensaje: 'Aquí estaré por si tiene dudas.',
         avisoTitulo: '¿Es nuevo en el simulador?',
-        avisoTexto: 'Si quiere, Ludo le acompaña campo por campo para entrar. La pantalla no cambia y puede escribir cuando quiera.',
+        avisoTexto: 'Si quiere, Ludo le explica paso a paso para qué sirve cada parte de esta pantalla. Al terminar la guía, podrá escribir sus datos con tranquilidad.',
         avisoSi: 'Sí, acompáñeme',
         avisoNo: 'No, ya lo conozco',
         indicadorTexto: '¿Primera vez? Le ayudo',
@@ -314,6 +314,31 @@
 
     function reducirMovimiento() {
         return !!(global.matchMedia && global.matchMedia('(prefers-reduced-motion: reduce)').matches);
+    }
+
+    /* Zip #2: clamp estricto al viewport. Devuelve la posición corregida (px de viewport) para que el
+       elemento quede siempre en [12, vw - ancho - 12] x [12, vh - alto - 12]. */
+    function encajarEnVentana(nodo) {
+        if (!nodo) { return false; }
+        var g = nodo.getBoundingClientRect();
+        if (g.width <= 0 || g.height <= 0) { return false; }
+        var vw = document.documentElement.clientWidth || global.innerWidth, vh = global.innerHeight;
+        var top = limitar(g.top, 12, Math.max(12, vh - g.height - 12));
+        var left = limitar(g.left, 12, Math.max(12, vw - g.width - 12));
+        var dy = top - g.top, dx = left - g.left;
+        if (Math.abs(dy) < 0.5 && Math.abs(dx) < 0.5) { return false; }
+        // Las coordenadas de estilo pueden diferir de las del viewport si algún ancestro tiene zoom.
+        var escala = nodo.offsetHeight > 0 ? g.height / nodo.offsetHeight : 1;
+        if (!(escala > 0)) { escala = 1; }
+        var cs = global.getComputedStyle(nodo);
+        var baseTop = parseFloat(cs.top), baseLeft = parseFloat(cs.left);
+        if (isNaN(baseTop)) { baseTop = g.top / escala; }
+        if (isNaN(baseLeft)) { baseLeft = g.left / escala; }
+        nodo.style.right = 'auto';
+        nodo.style.bottom = 'auto';
+        nodo.style.top = Math.round(baseTop + dy / escala) + 'px';
+        nodo.style.left = Math.round(baseLeft + dx / escala) + 'px';
+        return true;
     }
 
     function limitar(valor, min, max) {
@@ -1143,6 +1168,7 @@
             p = evitarTapar(globo, r, p, ui.conector);
             globo.style.left = Math.round(p.x) + 'px';
             globo.style.top = Math.round(p.y) + 'px';
+            encajarEnVentana(globo);
         }
 
         function posicionarAyuda() {
@@ -1164,6 +1190,7 @@
             p = evitarTapar(ayuda.globo, r, p, ayuda.conector);
             ayuda.globo.style.left = Math.round(p.x) + 'px';
             ayuda.globo.style.top = Math.round(p.y) + 'px';
+            encajarEnVentana(ayuda.globo);
         }
 
         function reposicionar() {
@@ -1606,8 +1633,8 @@
             var resolver;
             var promesa = new Promise(function (ok) { resolver = ok; });
             var reducido = reducirMovimiento();
-            var duracion = opciones.duracion == null ? (reducido ? 1500 : 2000) : Number(opciones.duracion);
-            if (isNaN(duracion) || duracion < 0) { duracion = reducido ? 1500 : 2000; }
+            var duracion = opciones.duracion == null ? 5000 : Number(opciones.duracion);   // Zip #2: 5 s para leer la bienvenida
+            if (isNaN(duracion) || duracion < 0) { duracion = 5000; }
 
             var envoltura = el('div', 'guia-buho guia-buho--libre');
             var tarjeta = el('div', 'guia-buho-intro' + (reducido ? ' guia-buho-intro--estatico' : ''));
@@ -1895,45 +1922,48 @@
         }
 
         /* --- audio (Web Speech API, voz en español real, 0,85×). Nunca suena solo. --- */
-        var audio = { estado: 'listo', voz: null, voces: [] };
+        var audio = { estado: 'listo', voz: null, req: 0, esperarTimer: 0, esperarFn: null };
         function hayVoz() { return !!(global.speechSynthesis && typeof global.SpeechSynthesisUtterance === 'function'); }
-        function cargarVoces() {
-            if (!hayVoz()) { return []; }
-            try {
-                var vs = global.speechSynthesis.getVoices() || [];
-                if (vs.length) { audio.voces = vs; }
-                return audio.voces;
-            } catch (e) { return []; }
-        }
-        if (hayVoz()) {
-            cargarVoces();
-            try {
-                if (typeof global.speechSynthesis.addEventListener === 'function') {
-                    global.speechSynthesis.addEventListener('voiceschanged', cargarVoces);
-                } else {
-                    global.speechSynthesis.onvoiceschanged = cargarVoces;
-                }
-            } catch (e) { /* nada */ }
-        }
-        function vozEs() {
-            var vs = cargarVoces();
-            if (!vs.length) { return null; }
-            var pref = ['es-ec', 'es-co', 'es-mx', 'es-419', 'es-us', 'es-es'];
-            var rePref = /google.*español|microsoft.*(dalia|sabina|elena|natural|paloma|salome|andrea|camila|jorge|alonso|alvaro)|natural/i;
-            for (var i = 0; i < pref.length; i++) {
-                var delIdioma = [];
-                for (var j = 0; j < vs.length; j++) {
-                    if ((vs[j].lang || '').replace('_', '-').toLowerCase() === pref[i]) { delIdioma.push(vs[j]); }
-                }
-                for (var m = 0; m < delIdioma.length; m++) { if (rePref.test(delIdioma[m].name || '')) { return delIdioma[m]; } }
-                if (delIdioma.length) { return delIdioma[0]; }
+        function limpiarEsperaVoces() {
+            if (audio.esperarTimer) { global.clearTimeout(audio.esperarTimer); audio.esperarTimer = 0; }
+            if (audio.esperarFn && hayVoz()) {
+                try {
+                    if (typeof global.speechSynthesis.removeEventListener === 'function') {
+                        global.speechSynthesis.removeEventListener('voiceschanged', audio.esperarFn);
+                    } else if (global.speechSynthesis.onvoiceschanged === audio.esperarFn) {
+                        global.speechSynthesis.onvoiceschanged = null;
+                    }
+                } catch (e) { /* nada */ }
             }
-            var otrasEs = [];
-            for (var k = 0; k < vs.length; k++) {
-                if (/^es([-_]|$)/i.test(vs[k].lang || '')) { otrasEs.push(vs[k]); }
+            audio.esperarFn = null;
+        }
+        function elegirVozEs(vs) {
+            if (!vs || !vs.length) { return null; }
+            var reLang = /^es([-_]|$)/i;
+            var reNombre = /espa[ñn]ol|spanish|sabina|dalia|helena|laura|elena|paloma|ra[uú]l|pablo/i;
+            var mejor = null, mejorPts = -1;
+            for (var i = 0; i < vs.length; i++) {
+                var v = vs[i];
+                var lang = (v.lang || '').replace('_', '-').toLowerCase();
+                var nombre = v.name || '';
+                var esLang = reLang.test(lang);
+                var esNombre = reNombre.test(nombre);
+                if (!esLang && !esNombre) { continue; }
+                var pts = esLang ? 10 : 0;
+                if (/google.*espa[ñn]ol/i.test(nombre)) { pts += 40; }
+                else if (/natural/i.test(nombre)) { pts += 30; }
+                else if (/microsoft.*(dalia|sabina|helena|laura|elena|paloma|ra[uú]l|pablo)/i.test(nombre)) { pts += 20; }
+                else if (esNombre) { pts += 8; }
+                if (lang === 'es-419') { pts += 14; }
+                else if (lang === 'es-ec') { pts += 13; }
+                else if (lang === 'es-mx') { pts += 12; }
+                else if (lang === 'es-us') { pts += 11; }
+                else if (lang === 'es-co') { pts += 10; }
+                else if (lang === 'es-es') { pts += 9; }
+                else if (esLang) { pts += 6; }
+                if (pts > mejorPts) { mejorPts = pts; mejor = v; }
             }
-            for (var n = 0; n < otrasEs.length; n++) { if (rePref.test(otrasEs[n].name || '')) { return otrasEs[n]; } }
-            return otrasEs.length ? otrasEs[0] : null;
+            return mejor;
         }
         function pintarAudio() {
             if (!ui || !ui.audio) { return; }
@@ -1946,6 +1976,8 @@
             if (viejo) { ui.audio.replaceChild(nuevo, viejo); } else { ui.audio.insertBefore(nuevo, ui.audio.firstChild); }
         }
         function pararAudio() {
+            audio.req += 1;
+            limpiarEsperaVoces();
             var habia = audio.estado !== 'listo';
             audio.estado = 'listo';
             if (audio.voz) { audio.voz.onend = null; audio.voz.onerror = null; audio.voz = null; }
@@ -1960,24 +1992,54 @@
             if (d.nota) { partes.push((d.nota.tipo === 'importante' ? 'Importante: ' : 'Nota: ') + d.nota.texto); }
             return partes.filter(Boolean).join('. ');
         }
+        function hablarTexto(texto, req) {
+            if (audio.req !== req || !ui || !hayVoz()) { return; }
+            var s = global.speechSynthesis;
+            try {
+                var vs = s.getVoices() || [];
+                var vozEs = elegirVozEs(vs);
+                if (global.console && typeof global.console.info === 'function') {
+                    global.console.info('[guia-buho] voz:', vozEs ? vozEs.name + ' (' + vozEs.lang + ')' : 'NINGUNA voz en español en este navegador');
+                }
+                var u = new global.SpeechSynthesisUtterance(texto);
+                if (vozEs) { u.voice = vozEs; }
+                u.lang = vozEs ? vozEs.lang : 'es-ES';
+                u.rate = 0.85;
+                u.onend = u.onerror = function () { if (audio.voz === u) { audio.voz = null; audio.estado = 'listo'; pintarAudio(); } };
+                audio.voz = u;
+                audio.ciclos = Math.max(2, Math.ceil(texto.length / (14 * 0.85) / 0.6));
+                s.cancel();
+                s.speak(u);
+                audio.estado = 'sonando';
+            } catch (e) { audio.estado = 'listo'; }
+            pintarAudio();
+            if (ui && ui.audio && audio.ciclos) { ui.audio.style.setProperty('--g-ondas-ciclos', String(audio.ciclos)); }
+        }
         function alternarAudio() {
             if (!hayVoz()) { return; }
             var s = global.speechSynthesis;
             if (audio.estado === 'listo') {
+                var texto = guion();
+                audio.req += 1;
+                var req = audio.req;
+                limpiarEsperaVoces();
+                var vs = [];
+                try { vs = s.getVoices() || []; } catch (e) { vs = []; }
+                if (vs.length) {
+                    hablarTexto(texto, req);
+                    return;
+                }
+                var disparar = function () {
+                    limpiarEsperaVoces();
+                    hablarTexto(texto, req);
+                };
+                audio.esperarFn = disparar;
                 try {
-                    var texto = guion();
-                    var u = new global.SpeechSynthesisUtterance(texto);
-                    var v = vozEs();
-                    if (v) { u.voice = v; }
-                    u.lang = v ? v.lang : 'es-ES';
-                    u.rate = 0.85;
-                    u.onend = u.onerror = function () { if (audio.voz === u) { audio.voz = null; audio.estado = 'listo'; pintarAudio(); } };
-                    audio.voz = u;
-                    audio.ciclos = Math.max(2, Math.ceil(texto.length / (14 * 0.85) / 0.6));
-                    s.cancel();
-                    s.speak(u);
-                    audio.estado = 'sonando';
-                } catch (e) { audio.estado = 'listo'; }
+                    if (typeof s.addEventListener === 'function') { s.addEventListener('voiceschanged', disparar); }
+                    else { s.onvoiceschanged = disparar; }
+                } catch (e) { /* nada */ }
+                audio.esperarTimer = global.setTimeout(disparar, 300);
+                return;
             } else if (audio.estado === 'sonando') {
                 try { s.pause(); } catch (e) { /* nada */ }
                 audio.estado = 'pausado';
@@ -2139,6 +2201,8 @@
                     panel.style.top = Math.round(zona.y - 16 - c2.h) + 'px';
                 }
             }
+            // Zip #2: clamp estricto al viewport (pantallas bajas al 100 % o con zoom al 160 %).
+            encajarEnVentana(panel);
             g = panel.getBoundingClientRect();
             if (zona && g.right > 0) {
                 dibujarConector(ui.conector, { x: g.left, y: g.top, w: g.width, h: g.height }, zona);
@@ -2371,6 +2435,31 @@
                 if (!vacio(campoQuieto)) { campoQuieto = null; }
             }
         }
+        /* add-beneficiary.html (js/add-beneficiary.js) no marca el campo con .error: muestra el mensaje en
+           #errorMessage. Se observa ese texto (solo el mensaje fijo del simulador) y se asocia al campo del paso. */
+        var ERRORES_MENSAJE = [
+            [/nombre del beneficiario/i, '#beneficiaryName'],
+            [/identificaci|pasaporte|c[eé]dula/i, '#identificationNumber'],
+            [/n[uú]mero de cuenta|n[uú]mero de tarjeta|ya est[aá] registrado/i, '#accountNumber'],
+            [/seleccione un banco/i, '#bank']
+        ];
+        function campoDelMensaje(texto) {
+            for (var i = 0; i < ERRORES_MENSAJE.length; i++) {
+                if (ERRORES_MENSAJE[i][0].test(texto)) { return buscar(ERRORES_MENSAJE[i][1]); }
+            }
+            return null;
+        }
+        function vigilarMensajeError() {
+            var caja = document.getElementById('errorMessage');
+            if (!caja || typeof global.MutationObserver !== 'function') { return; }
+            new global.MutationObserver(function () {
+                var texto = String(caja.textContent || '').trim();
+                if (!texto || activo) { return; }
+                var c = campoDelMensaje(texto);
+                if (c && pasoDeCampo(c)) { mostrarAyudaDiscreta(c); }
+            }).observe(caja, { childList: true, characterData: true, subtree: true });
+        }
+
         function alEnviar() {
             // Tras validar el envío: primer campo con .error.
             global.setTimeout(function () {
@@ -2394,6 +2483,7 @@
             document.addEventListener('focusout', alSalirCampo, true);
             document.addEventListener('input', alEscribir, true);
             Array.prototype.forEach.call(document.forms, function (f) { f.addEventListener('submit', alEnviar); });
+            vigilarMensajeError();
         }
 
         /* --- franja azul suave en el globo en reposo de Ludo («Estaré aquí para ayudarle») --- */

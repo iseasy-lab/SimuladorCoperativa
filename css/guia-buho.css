@@ -944,7 +944,10 @@
   width: min(var(--g-globo-ancho), calc(100vw - 32px)); min-width: min(320px, calc(100vw - 32px));
   animation: guia-u-fundido 280ms cubic-bezier(0, 0, .2, 1) both; }
 .guia-u-panel.izquierda { right: auto; left: 16px; bottom: 16px; }
-.guia-u-globo { position: relative; display: flex; flex-direction: column; max-height: min(var(--guia-globo-alto-max, 643px), calc(100vh - 32px));
+/* Zip #2: la tarjeta nunca supera el alto de la ventana (24 px de aire); cabecera, título y botones fijos,
+   solo el cuerpo (.guia-u-desplaza) se desplaza por dentro. js/guia-buho.js la mantiene dentro de [12, vh - alto - 12]. */
+.guia-u-globo { position: relative; display: flex; flex-direction: column;
+  max-height: calc(100vh - 24px); max-height: calc(100dvh - 24px);
   overflow: hidden; background: #ffffff; border: 3px solid #023974; border-radius: 20px; padding: 0 0 14px;
   box-shadow: 0 0 0 2px #ffffff, 0 12px 32px rgba(2, 20, 45, .32); font: 400 var(--g-t-globo)/1.5 var(--g-fuente); }
 .guia-u-globo::before, .guia-u-globo::after { content: ""; position: absolute; width: 0; height: 0; border-style: solid; }
@@ -954,22 +957,22 @@
 .guia-u-panel.izquierda .guia-u-globo::before, .guia-u-panel.izquierda .guia-u-globo::after { display: none; }
 
 /* Cabecera con título del flujo */
-.guia-u-cab { flex: none; display: flex; flex-wrap: nowrap; align-items: center; justify-content: space-between; gap: 12px; min-height: 52px; padding: 12px 20px;
+.guia-u-cab { flex: 0 0 auto; display: flex; flex-wrap: nowrap; align-items: center; justify-content: space-between; gap: 12px; min-height: 52px; padding: 12px 20px;
   background: var(--g-cab-fondo); border-bottom: 1px solid var(--g-cab-borde); border-radius: 17px 17px 0 0; }
 .guia-u-cab__flujo { margin: 0; flex: 1 1 auto; min-width: 0; font: 700 15px/1.3 var(--g-fuente); color: var(--g-cab-titulo); }
 .guia-u.grande .guia-u-cab__flujo { font-size: 24px; }
 .guia-u-cab__paso { margin: 0; font: 700 14px/1.3 var(--g-fuente); color: var(--g-cab-paso); white-space: nowrap; }
 .guia-u.grande .guia-u-cab__paso { font-size: 22px; }
-.guia-u-pie { flex: none; display: flex; justify-content: center; margin: 6px 24px 0; }
+.guia-u-pie { flex: 0 0 auto; display: flex; justify-content: center; margin: 6px 24px 0; }
 .guia-u-btn--salir { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 44px; padding: 0 12px; border: 0; border-radius: 12px;
   background: transparent; color: #023974; font: 600 16px/1.2 var(--g-fuente); text-decoration: underline; text-underline-offset: 4px; cursor: pointer; }
 .guia-u.grande .guia-u-btn--salir { font-size: 24px; }
 
-.guia-u-titulo-fila { flex: none; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; margin: 14px 24px 10px; }
+.guia-u-titulo-fila { flex: 0 0 auto; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; margin: 14px 24px 10px; }
 .guia-u-titulo { margin: 0; flex: 1 1 auto; min-width: 0; overflow-wrap: break-word; font: 600 var(--g-t-globo)/1.3 var(--g-fuente); color: #023974; }
 .guia-u-globo > .guia-u-titulo { margin: 16px 24px 8px; }
 .guia-u-titulo:focus { outline: none; }
-.guia-u-desplaza { flex: 1 1 auto; min-height: 0; overflow-y: auto; margin: 0 24px; overscroll-behavior: contain; }
+.guia-u-desplaza, .guia-u-cuerpo { flex: 1 1 auto; min-height: 0; overflow-y: auto; margin: 0 24px; overscroll-behavior: contain; }
 .guia-u-globo > .guia-u-cab + .guia-u-desplaza { margin-top: 16px; }
 .guia-u-texto, .guia-u-ejemplo { margin: 0; font: 400 var(--g-t-globo)/1.5 var(--g-fuente); color: #1b2430; }
 .guia-u-ejemplo { margin-top: 10px; font-weight: 500; }
@@ -1002,7 +1005,7 @@
 .guia-u-nota--importante .guia-u-nota__texto { color: var(--g-nota-imp-texto); }
 
 /* Acciones: Anterior / Siguiente / Terminar */
-.guia-u-acciones { flex: none; display: flex; justify-content: space-between; gap: 12px; margin: 16px 24px 0; flex-wrap: wrap; }
+.guia-u-acciones, .guia-u-nav { flex: 0 0 auto; display: flex; justify-content: space-between; gap: 12px; margin: 16px 24px 0; flex-wrap: wrap; }
 .guia-u-acciones--confirmar { justify-content: flex-start; }
 .guia-u-btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 56px; min-width: 132px; padding: 0 18px;
   font: 600 var(--g-t-globo)/1.2 var(--g-fuente); border-radius: 14px; border: 2px solid transparent; cursor: pointer; }
@@ -1040,6 +1043,20 @@ html.guia-buho-unificada .guia-buho-mensaje.guia-u-mensaje { padding: 0 1rem 0.7
 html.guia-buho-unificada .guia-u-mensaje .guia-u-mensaje__cab { margin: 0 -1rem 0.625rem; padding: 8px 16px;
   background: #eef4fa; border-bottom: 1px solid #c5d8ec; border-radius: calc(1rem - 0.1875rem) calc(1rem - 0.1875rem) 0 0;
   font-weight: 700; color: #023974; }
+
+/* Zip #2: pantallas bajas (laptop al 100 %, ~650 px útiles): tarjeta más compacta en vertical. */
+@media (max-height: 760px) {
+  .guia-u-globo { padding-bottom: 8px; }
+  .guia-u-cab { min-height: 44px; padding-top: 8px; padding-bottom: 8px; }
+  .guia-u-titulo-fila { margin-top: 8px; margin-bottom: 6px; }
+  .guia-u-globo > .guia-u-titulo { margin-top: 10px; margin-bottom: 6px; }
+  .guia-u-globo > .guia-u-cab + .guia-u-desplaza { margin-top: 10px; }
+  .guia-u-ejemplo { margin-top: 6px; }
+  .guia-u-nota { margin-top: 8px; padding-top: 8px; padding-bottom: 8px; }
+  .guia-u-acciones { margin-top: 10px; }
+  .guia-u-btn { min-height: 48px; }
+  .guia-u-pie { margin-top: 2px; }
+}
 
 @media (max-width: 600px) {
   .guia-u-panel, .guia-u-panel.izquierda { left: 16px; right: 16px; bottom: 16px; width: auto; min-width: 0; }
