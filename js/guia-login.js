@@ -57,6 +57,22 @@
             texto: 'Si no recuerda su contraseña, pulse el enlace «¿Olvidaste tu contraseña?/Recuperar», que está ' +
                 'debajo del recuadro de la contraseña. Allí el simulador le indicará los pasos para crear una nueva.',
             ejemplo: 'Por ejemplo: si intenta entrar y no recuerda su clave, use este enlace en lugar de probar muchas veces.'
+        },
+        {
+            selector: '.transfer-type-selector .transfer-option:first-child',
+            titulo: 'Activar usuario',
+            texto: 'Si es la primera vez que entra a la banca digital y todavía no tiene usuario ni contraseña, ' +
+                'pulse el recuadro «Activar usuario», que está debajo del botón azul. El simulador le llevará ' +
+                'a una pantalla donde podrá ingresar sus datos y crear su clave de acceso paso a paso.',
+            ejemplo: 'Por ejemplo: si hoy va a usar el simulador por primera vez, pulse «Activar usuario» en lugar de intentar iniciar sesión (es un ejemplo para practicar).'
+        },
+        {
+            selector: '.transfer-type-selector .transfer-option:last-child',
+            titulo: 'Desbloquear usuario',
+            texto: 'Si escribió mal su contraseña varias veces seguidas y el sistema bloqueó su acceso por seguridad, ' +
+                'pulse el recuadro «Desbloquear usuario», a la derecha de «Activar usuario». Allí podrá verificar ' +
+                'su identidad y volver a habilitar su cuenta sin perder sus datos.',
+            ejemplo: 'Por ejemplo: si intentó entrar tres veces con una clave equivocada y ya no le deja ingresar, pulse «Desbloquear usuario» (es un ejemplo para practicar).'
         }
     ];
 

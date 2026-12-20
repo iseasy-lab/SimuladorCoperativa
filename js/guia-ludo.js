@@ -170,9 +170,9 @@
     patas: { reposo: { pi: 0, pd: 0, e: 1 }, vuelo: { pi: 58, pd: 128, ei: 0.88, ed: 0.82 }, toque: { pi: -5, pd: -9 } },
     perfil: { ojoCerca: { dx: 6.09, sx: 0.5 }, ojoLejos: { dx: 0.55, dy: 0.77, sx: 1.064, sy: 1.12 }, pico: { dx: 10.52, dy: -0.64 },
       cejaCerca: { dx: 6.09, sx: 0.5 }, cejaLejos: { dy: 1.28, g: -18, sx: 0.85 } },
-    recoger: 320,   /* ms: al despegar se recogen las patas y la cabeza gira a perfil */
-    bajar: 420,     /* ms: antes de posarse bajan y se extienden las patas */
-    girarFrente: 300 /* ms: la cabeza vuelve de frente antes de tocar la esquina */
+    recoger: 180,   /* ms: al despegar se recogen las patas y la cabeza gira a perfil */
+    bajar: 260,     /* ms: antes de posarse bajan y se extienden las patas */
+    girarFrente: 180 /* ms: la cabeza vuelve de frente antes de tocar la esquina */
   };
   var FMT_PATA = {
     pi: function (v) { return 'rotate(' + (+v.g).toFixed(2) + 'deg) scale(' + (+v.e).toFixed(3) + ')'; },
@@ -226,23 +226,23 @@
     p.ma.animate([{ transform: FMT.ma(POSE.reposo) }, { transform: FMT.ma(POSE.senala) }], op);
   }
 
-  /* ---------- 5. Vuelo a la esquina: 8000 ms, aleteos lentos y planeos ---------- */
+  /* ---------- 5. Vuelo a la esquina: 2500 ms (2.5 s), curva natural y suave ---------- */
   var VUELO = {
-    total: 8000, llegada: 7200, volteo: 280,
+    total: 2500, llegada: 2200, volteo: 160,
     plan: [
-      { tipo: 'despegue', ms: 300 },
-      { tipo: 'aleteo', n: 3, ciclo: 750, ms: 2250 },   /* sube hacia la derecha */
-      { tipo: 'planeo', ms: 1500 },                     /* da la vuelta arriba planeando */
-      { tipo: 'aleteo', n: 2, ciclo: 750, ms: 1500 },   /* cruza hacia la izquierda */
-      { tipo: 'planeo', ms: 900 },                      /* baja planeando por la izquierda */
-      { tipo: 'aleteo', n: 1, ciclo: 750, ms: 750 },    /* aleteo de frenado */
-      { tipo: 'aterrizaje', ms: 800 }                   /* se posa, pliega las alas, la capa se asienta */
+      { tipo: 'despegue', ms: 160 },
+      { tipo: 'aleteo', n: 2, ciclo: 380, ms: 760 },    /* sube hacia la derecha */
+      { tipo: 'planeo', ms: 380 },                      /* da la vuelta arriba planeando */
+      { tipo: 'aleteo', n: 1, ciclo: 380, ms: 380 },    /* cruza suavemente */
+      { tipo: 'planeo', ms: 200 },                      /* baja planeando */
+      { tipo: 'aleteo', n: 1, ciclo: 320, ms: 320 },    /* aleteo de frenado */
+      { tipo: 'aterrizaje', ms: 300 }                   /* se posa, pliega las alas, la capa se asienta */
     ],
-    /* [ms, % del recorrido, easing del tramo]: velocidad casi constante (~0,015 %/ms), arranque y llegada suaves */
-    distancia: [[0, 0, 'cubic-bezier(.4,0,1,1)'], [300, 1.5], [2550, 34], [4050, 56], [5550, 78],
-                [6450, 92, 'cubic-bezier(0,0,.3,1)'], [7200, 100], [8000, 100]],
-    capa: { base: 8, ampBase: 3, punta: 6, ampPunta: 12, periodoPlaneo: 1100 },
-    inclinacion: { factor: 0.35, max: 12, paso: 200 }
+    /* [ms, % del recorrido, easing del tramo]: arranque y llegada suaves en 2.5 s */
+    distancia: [[0, 0, 'cubic-bezier(.4,0,1,1)'], [160, 2], [920, 36], [1300, 56], [1680, 76],
+                [1880, 88, 'cubic-bezier(0,0,.3,1)'], [2200, 100], [2500, 100]],
+    capa: { base: 8, ampBase: 3, punta: 6, ampPunta: 12, periodoPlaneo: 560 },
+    inclinacion: { factor: 0.35, max: 12, paso: 100 }
   };
   function interp(tabla, x, ix, iy) {
     for (var i = 1; i < tabla.length; i++) {
@@ -276,7 +276,7 @@
   }
 
 
-  /* Vuelo de 8000 ms hasta el Ludo de la esquina.
+  /* Vuelo de 2500 ms (2.5 s) hasta el Ludo de la esquina.
      o.desde: rectángulo (px de ventana) del Ludo de origen; o.destino: nodo .ludo ya colocado en la esquina (puede estar invisible).
      Devuelve { terminada: Promise, saltar(), info } o null si el navegador no puede (sin offset-path ni animate) o hay movimiento reducido:
      en ese caso quien llama aparece directo en la esquina. */
@@ -321,7 +321,7 @@
     }), op));
     var tDe = function (pct) { return interp(F.distancia, pct, 1, 0); }, pctDe = function (t) { return interp(F.distancia, t, 0, 1); };
     /* escala: crece un poco al despegar y se posa al tamaño del rincón */
-    anims.push(l.animate(kf([{ t: 0, v: escalaIni, e: EASE.sale }, { t: 900, v: 1, e: 'linear' }, { t: LL - 600, v: 1, e: EASE.recobro }, { t: LL, v: escalaFin }], T,
+    anims.push(l.animate(kf([{ t: 0, v: escalaIni, e: EASE.sale }, { t: 350, v: 1, e: 'linear' }, { t: LL - 300, v: 1, e: EASE.recobro }, { t: LL, v: escalaFin }], T,
       function (v) { return 'scale(' + (+v).toFixed(3) + ')'; }), op));
     /* volteo con transición corta en cada cambio de sentido; el escudo se contra-voltea a mitad (la P no se invierte) */
     var sentido = cambiosDeSentido(g), vol = [{ t: 0, v: 1 }], esc = [{ t: 0, v: 1 }], dir = 1, h = F.volteo / 2;
@@ -341,7 +341,7 @@
       var ang = Math.atan2(b.y - a.y, Math.abs(b.x - a.x) || 0.001) * 180 / Math.PI;
       inc.push({ t: t, v: Math.max(-I.max, Math.min(I.max, ang * I.factor)) });
     }
-    inc[0].v = 0; inc.push({ t: LL + 260, v: 0, e: EASE.sale });
+    inc[0].v = 0; inc.push({ t: Math.min(T, LL + 160), v: 0, e: EASE.sale });
     for (var k = 0; k < inc.length - 2; k++) inc[k].e = 'linear';
     inc[inc.length - 2].e = EASE.sale;
     anims.push(p.inclina.animate(kf(inc, T, FMT.rot), op));
@@ -354,15 +354,15 @@
       { t: LL - VP.bajar, patas: 'vuelo', f: 1, e: EASE.frena },
       { t: LL - VP.bajar + VP.girarFrente, patas: 'reposo', f: 0, e: EASE.golpe },
       { t: LL, patas: 'toque', f: 0, e: EASE.sale },
-      { t: LL + 260, patas: 'reposo', f: 0 }], T, op));
+      { t: Math.min(T, LL + 160), patas: 'reposo', f: 0 }], T, op));
     /* alas (brazo + mano) y bote del cuerpo */
     var pista = pistaPoses(F.plan);
     anims = anims.concat(animarAlas(p, pista, T, op, false));
     var bote = pista.filter(function (x) { return x.t < LL; }).map(function (x) { return { t: x.t, v: POSE[x.p].b, e: x.e }; });
-    bote.push({ t: LL, v: 0, e: EASE.golpe }, { t: LL + 240, v: 4, e: EASE.sale }, { t: LL + 520, v: -1, e: EASE.onda }, { t: T, v: 0 });
+    bote.push({ t: LL, v: 0, e: EASE.golpe }, { t: LL + 100, v: 4, e: EASE.sale }, { t: LL + 200, v: -1, e: EASE.onda }, { t: T, v: 0 });
     anims.push(p.bote.animate(kf(bote, T, FMT.b), op));
     /* capa: ondula hacia atrás (sentido contrario al vuelo) con el ritmo de las alas; la punta va 1/4 de onda detrás */
-    var C = F.capa, cb = [{ t: 0, v: 0, e: EASE.sale }], cp = [{ t: 0, v: 0, e: EASE.sale }], fase = 0, tt = 300, tramo = 0, acum = 0;
+    var C = F.capa, cb = [{ t: 0, v: 0, e: EASE.sale }], cp = [{ t: 0, v: 0, e: EASE.sale }], fase = 0, tt = 160, tramo = 0, acum = 0;
     var tramos = []; F.plan.forEach(function (s) { tramos.push({ desde: acum, hasta: acum + s.ms, s: s }); acum += s.ms; });
     while (tt <= LL) {
       cb.push({ t: tt, v: C.base + C.ampBase * Math.sin(fase) });
@@ -371,8 +371,8 @@
       var per = tramos[tramo].s.tipo === 'aleteo' ? tramos[tramo].s.ciclo : C.periodoPlaneo, dt = per / 8;
       tt += dt; fase += Math.PI / 4;
     }
-    cb.push({ t: LL + 350, v: -3, e: EASE.onda }, { t: LL + 600, v: 1.5, e: EASE.onda }, { t: T, v: 0 });
-    cp.push({ t: LL + 250, v: -10, e: EASE.onda }, { t: LL + 450, v: 6, e: EASE.onda }, { t: LL + 650, v: -2, e: EASE.onda }, { t: T, v: 0 });
+    cb.push({ t: LL + 110, v: -3, e: EASE.onda }, { t: LL + 210, v: 1.5, e: EASE.onda }, { t: T, v: 0 });
+    cp.push({ t: LL + 90, v: -10, e: EASE.onda }, { t: LL + 170, v: 6, e: EASE.onda }, { t: LL + 240, v: -2, e: EASE.onda }, { t: T, v: 0 });
     cb[cb.length - 4].e = cp[cp.length - 5].e = EASE.onda;
     anims.push(p.cb.animate(kf(cb, T, FMT.rot), op));
     anims.push(p.cp.animate(kf(cp, T, FMT.rot), op));

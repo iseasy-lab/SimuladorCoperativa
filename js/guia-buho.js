@@ -498,19 +498,19 @@
 
     function crecer(r, m) { return r ? { x: r.x - m, y: r.y - m, w: r.w + m * 2, h: r.h + m * 2 } : null; }
 
-    // Conector (línea navy con halo blanco y punto) del borde del globo al campo que explica.
+    // Conector ortogonal en L (amarillo con contorno oscuro y punto), nunca en diagonal.
     function crearConector(padre) {
         var svg = document.createElementNS(SVGNS, 'svg');
         svg.setAttribute('class', 'guia-buho-conector');
         svg.setAttribute('aria-hidden', 'true');
         svg.setAttribute('focusable', 'false');
-        var halo = document.createElementNS(SVGNS, 'line');
+        var halo = document.createElementNS(SVGNS, 'path');
         halo.setAttribute('class', 'guia-buho-conector__halo');
-        var linea = document.createElementNS(SVGNS, 'line');
+        var linea = document.createElementNS(SVGNS, 'path');
         linea.setAttribute('class', 'guia-buho-conector__linea');
         var punto = document.createElementNS(SVGNS, 'circle');
         punto.setAttribute('class', 'guia-buho-conector__punto');
-        punto.setAttribute('r', '5');
+        punto.setAttribute('r', '5.5');
         svg.appendChild(halo); svg.appendChild(linea); svg.appendChild(punto);
         svg.style.display = 'none';
         padre.appendChild(svg);
@@ -518,15 +518,99 @@
     }
 
     function dibujarConector(c, g, t) {
-        // inicio: punto del borde del globo más cercano al centro del campo; fin: punto del borde del campo más cercano
-        var cx = t.x + t.w / 2, cy = t.y + t.h / 2;
-        var sx = limitar(cx, g.x, g.x + g.w), sy = limitar(cy, g.y, g.y + g.h);
-        var ex = limitar(sx, t.x, t.x + t.w), ey = limitar(sy, t.y, t.y + t.h);
-        [c.halo, c.linea].forEach(function (l) {
-            l.setAttribute('x1', String(Math.round(sx))); l.setAttribute('y1', String(Math.round(sy)));
-            l.setAttribute('x2', String(Math.round(ex))); l.setAttribute('y2', String(Math.round(ey)));
-        });
-        c.punto.setAttribute('cx', String(Math.round(ex))); c.punto.setAttribute('cy', String(Math.round(ey)));
+        var tx = t.x + t.w / 2, ty = t.y + t.h / 2;
+        var gx = g.x + g.w / 2, gy = g.y + g.h / 2;
+        var sx, sy, ex, ey, d = null;
+        var solapaX = !(g.x + g.w < t.x || g.x > t.x + t.w);
+        var solapaY = !(g.y + g.h < t.y || g.y > t.y + t.h);
+        var gapX = gx <= tx ? (t.x - (g.x + g.w)) : (g.x - (t.x + t.w));
+        var gapY = gy <= ty ? (t.y - (g.y + g.h)) : (g.y - (t.y + t.h));
+        var ocultar = function () { c.svg.style.display = 'none'; };
+
+        if (solapaX && solapaY) { ocultar(); return; }
+
+        if (solapaX) {
+            if (gapY < 16) { ocultar(); return; }
+            var xMin = Math.max(g.x + 16, t.x + 8), xMax = Math.min(g.x + g.w - 16, t.x + t.w - 8);
+            if (xMin > xMax) { ocultar(); return; }
+            sx = ex = limitar(tx, xMin, xMax);
+            if (gy >= ty) { sy = g.y; ey = t.y + t.h; } else { sy = g.y + g.h; ey = t.y; }
+            d = 'M ' + Math.round(sx) + ' ' + Math.round(sy) + ' L ' + Math.round(ex) + ' ' + Math.round(ey);
+        } else if (solapaY) {
+            // Regla: si el hueco horizontal es menor a 28px y se solapan en vertical, omitir el conector.
+            if (gapX < 28) { ocultar(); return; }
+            var yMin = Math.max(g.y + 16, t.y + 8), yMax = Math.min(g.y + g.h - 16, t.y + t.h - 8);
+            if (yMin <= yMax) {
+                sy = ey = limitar(ty, yMin, yMax);
+                if (gx <= tx) { sx = g.x + g.w; ex = t.x; } else { sx = g.x; ex = t.x + t.w; }
+                d = 'M ' + Math.round(sx) + ' ' + Math.round(sy) + ' L ' + Math.round(ex) + ' ' + Math.round(ey);
+            } else {
+                // Salida horizontal desde el borde lateral (gapX >= 28 garantiza que el tramo vertical nunca roce la tarjeta).
+                sx = tx >= gx ? (g.x + g.w) : g.x;
+                sy = limitar(ty, g.y + 24, g.y + g.h - 24);
+                ex = limitar(tx, t.x + 12, t.x + t.w - 12);
+                ey = sy >= ty ? (t.y + t.h) : t.y;
+                if (Math.abs(ex - sx) < 28 || sy < g.y + 16 || sy > g.y + g.h - 16) { ocultar(); return; }
+                var r1 = Math.min(14, Math.abs(ex - sx) / 2, Math.abs(ey - sy) / 2);
+                if (r1 >= 2) {
+                    var dx1 = ex > sx ? 1 : -1, dy1 = ey > sy ? 1 : -1;
+                    d = 'M ' + Math.round(sx) + ' ' + Math.round(sy) +
+                        ' L ' + Math.round(ex - dx1 * r1) + ' ' + Math.round(sy) +
+                        ' Q ' + Math.round(ex) + ' ' + Math.round(sy) + ' ' + Math.round(ex) + ' ' + Math.round(sy + dy1 * r1) +
+                        ' L ' + Math.round(ex) + ' ' + Math.round(ey);
+                } else {
+                    d = 'M ' + Math.round(sx) + ' ' + Math.round(sy) + ' L ' + Math.round(ex) + ' ' + Math.round(sy) + ' L ' + Math.round(ex) + ' ' + Math.round(ey);
+                }
+            }
+        } else {
+            // Cuadrante diagonal (gapX > 0 y gapY > 0): L ortogonal que nunca roza ningún borde de la tarjeta.
+            var sxA = tx >= gx ? (g.x + g.w) : g.x;
+            var syA = limitar(ty, g.y + 24, g.y + g.h - 24);
+            var exA = limitar(tx, t.x + 12, t.x + t.w - 12);
+            var eyA = syA >= ty ? (t.y + t.h) : t.y;
+            var okA = gapX >= 28 && Math.abs(exA - sxA) >= 28 && syA >= g.y + 16 && syA <= g.y + g.h - 16;
+
+            var sxB = limitar(tx, g.x + 24, g.x + g.w - 24);
+            var syB = gy >= ty ? g.y : (g.y + g.h);
+            var exB = sxB <= tx ? t.x : (t.x + t.w);
+            var eyB = limitar(ty, t.y + 12, t.y + t.h - 12);
+            var okB = gapY >= 20 && Math.abs(eyB - syB) >= 20 && sxB >= g.x + 16 && sxB <= g.x + g.w - 16 && Math.abs(exB - sxB) >= 16;
+
+            if (okA) {
+                sx = sxA; sy = syA; ex = exA; ey = eyA;
+                var radA = Math.min(14, Math.abs(ex - sx) / 2, Math.abs(ey - sy) / 2);
+                if (radA >= 2) {
+                    var dxA = ex > sx ? 1 : -1, dyA = ey > sy ? 1 : -1;
+                    d = 'M ' + Math.round(sx) + ' ' + Math.round(sy) +
+                        ' L ' + Math.round(ex - dxA * radA) + ' ' + Math.round(sy) +
+                        ' Q ' + Math.round(ex) + ' ' + Math.round(sy) + ' ' + Math.round(ex) + ' ' + Math.round(sy + dyA * radA) +
+                        ' L ' + Math.round(ex) + ' ' + Math.round(ey);
+                } else {
+                    d = 'M ' + Math.round(sx) + ' ' + Math.round(sy) + ' L ' + Math.round(ex) + ' ' + Math.round(sy) + ' L ' + Math.round(ex) + ' ' + Math.round(ey);
+                }
+            } else if (okB) {
+                // Cuando el hueco horizontal es estrecho (< 28px) pero hay espacio arriba/abajo, sale por borde superior/inferior.
+                sx = sxB; sy = syB; ex = exB; ey = eyB;
+                var radB = Math.min(14, Math.abs(ex - sx) / 2, Math.abs(ey - sy) / 2);
+                if (radB >= 2) {
+                    var dxB = ex > sx ? 1 : -1, dyB = ey > sy ? 1 : -1;
+                    d = 'M ' + Math.round(sx) + ' ' + Math.round(sy) +
+                        ' L ' + Math.round(sx) + ' ' + Math.round(ey - dyB * radB) +
+                        ' Q ' + Math.round(sx) + ' ' + Math.round(ey) + ' ' + Math.round(sx + dxB * radB) + ' ' + Math.round(ey) +
+                        ' L ' + Math.round(ex) + ' ' + Math.round(ey);
+                } else {
+                    d = 'M ' + Math.round(sx) + ' ' + Math.round(sy) + ' L ' + Math.round(sx) + ' ' + Math.round(ey) + ' L ' + Math.round(ex) + ' ' + Math.round(ey);
+                }
+            } else {
+                ocultar();
+                return;
+            }
+        }
+
+        c.halo.setAttribute('d', d);
+        c.linea.setAttribute('d', d);
+        c.punto.setAttribute('cx', String(Math.round(ex)));
+        c.punto.setAttribute('cy', String(Math.round(ey)));
         c.svg.style.display = '';
         c.svg.setAttribute('data-desde', Math.round(sx) + ',' + Math.round(sy));
         c.svg.setAttribute('data-hasta', Math.round(ex) + ',' + Math.round(ey));
@@ -1810,19 +1894,46 @@
             return null;
         }
 
-        /* --- audio (Web Speech API, es-419, 0,85×). Nunca suena solo. --- */
-        var audio = { estado: 'listo', voz: null };
+        /* --- audio (Web Speech API, voz en español real, 0,85×). Nunca suena solo. --- */
+        var audio = { estado: 'listo', voz: null, voces: [] };
         function hayVoz() { return !!(global.speechSynthesis && typeof global.SpeechSynthesisUtterance === 'function'); }
-        function vozEs() {
+        function cargarVoces() {
+            if (!hayVoz()) { return []; }
             try {
                 var vs = global.speechSynthesis.getVoices() || [];
-                var pref = ['es-419', 'es-us', 'es-mx', 'es-ec', 'es-co', 'es-es'];
-                for (var i = 0; i < pref.length; i++) {
-                    for (var j = 0; j < vs.length; j++) { if ((vs[j].lang || '').replace('_', '-').toLowerCase() === pref[i]) { return vs[j]; } }
+                if (vs.length) { audio.voces = vs; }
+                return audio.voces;
+            } catch (e) { return []; }
+        }
+        if (hayVoz()) {
+            cargarVoces();
+            try {
+                if (typeof global.speechSynthesis.addEventListener === 'function') {
+                    global.speechSynthesis.addEventListener('voiceschanged', cargarVoces);
+                } else {
+                    global.speechSynthesis.onvoiceschanged = cargarVoces;
                 }
-                for (var k = 0; k < vs.length; k++) { if (/^es/i.test(vs[k].lang || '')) { return vs[k]; } }
-            } catch (e) { /* sin voces */ }
-            return null;
+            } catch (e) { /* nada */ }
+        }
+        function vozEs() {
+            var vs = cargarVoces();
+            if (!vs.length) { return null; }
+            var pref = ['es-ec', 'es-co', 'es-mx', 'es-419', 'es-us', 'es-es'];
+            var rePref = /google.*español|microsoft.*(dalia|sabina|elena|natural|paloma|salome|andrea|camila|jorge|alonso|alvaro)|natural/i;
+            for (var i = 0; i < pref.length; i++) {
+                var delIdioma = [];
+                for (var j = 0; j < vs.length; j++) {
+                    if ((vs[j].lang || '').replace('_', '-').toLowerCase() === pref[i]) { delIdioma.push(vs[j]); }
+                }
+                for (var m = 0; m < delIdioma.length; m++) { if (rePref.test(delIdioma[m].name || '')) { return delIdioma[m]; } }
+                if (delIdioma.length) { return delIdioma[0]; }
+            }
+            var otrasEs = [];
+            for (var k = 0; k < vs.length; k++) {
+                if (/^es([-_]|$)/i.test(vs[k].lang || '')) { otrasEs.push(vs[k]); }
+            }
+            for (var n = 0; n < otrasEs.length; n++) { if (rePref.test(otrasEs[n].name || '')) { return otrasEs[n]; } }
+            return otrasEs.length ? otrasEs[0] : null;
         }
         function pintarAudio() {
             if (!ui || !ui.audio) { return; }
@@ -1856,8 +1967,10 @@
                 try {
                     var texto = guion();
                     var u = new global.SpeechSynthesisUtterance(texto);
-                    u.lang = 'es-419'; u.rate = 0.85;
-                    var v = vozEs(); if (v) { u.voice = v; }
+                    var v = vozEs();
+                    if (v) { u.voice = v; }
+                    u.lang = v ? v.lang : 'es-ES';
+                    u.rate = 0.85;
                     u.onend = u.onerror = function () { if (audio.voz === u) { audio.voz = null; audio.estado = 'listo'; pintarAudio(); } };
                     audio.voz = u;
                     audio.ciclos = Math.max(2, Math.ceil(texto.length / (14 * 0.85) / 0.6));
@@ -1940,9 +2053,6 @@
                 var d = lista[indice].def;
                 cab.appendChild(el('p', 'guia-u-cab__flujo', flujo));
                 cab.appendChild(el('p', 'guia-u-cab__paso', 'Paso ' + (indice + 1) + ' de ' + lista.length));
-                var salir = botonU('guia-u-btn--salir', 'Salir', null, 'pedir-salir');
-                salir.insertBefore(el('span', null, '✕'), salir.firstChild).setAttribute('aria-hidden', 'true');
-                cab.appendChild(salir);
                 globo.appendChild(cab);
                 var fila = el('div', 'guia-u-titulo-fila');
                 var h = el('h2', 'guia-u-titulo', d.titulo || '');
@@ -1978,6 +2088,13 @@
                 pintarAudio();
             }
             globo.appendChild(acciones);
+            if (!confirmando) {
+                var pie = el('div', 'guia-u-pie');
+                var salir = botonU('guia-u-btn--salir', 'Salir de la guía', null, 'pedir-salir');
+                salir.insertBefore(el('span', null, '✕'), salir.firstChild).setAttribute('aria-hidden', 'true');
+                pie.appendChild(salir);
+                globo.appendChild(pie);
+            }
             ui.panel.setAttribute('aria-labelledby', 'guia-u-titulo');
             ui.panel.setAttribute('aria-describedby', confirmando ? '' : 'guia-u-texto');
         }
@@ -2012,14 +2129,12 @@
             var choca = function (c) {
                 return (zona && chocan(c, zona, 0)) || (av && chocan(c, crecer(av, 8), 0));
             };
-            if (!choca(G)) { return; }
-            // Abajo a la izquierda, sin cola, con conector hacia lo resaltado.
-            panel.classList.add('izquierda', 'sin-cola');
-            g = panel.getBoundingClientRect();
-            var c2 = { x: g.left, y: g.top, w: g.width, h: g.height };
-            if (choca(c2)) {
-                // Si abajo a la izquierda tampoco cabe libre, se sube encima de lo resaltado si hay sitio; si no, se queda.
-                if (zona && zona.y - 16 - c2.h >= 8) {
+            if (choca(G)) {
+                // Solo pasa abajo a la izquierda si tapa el elemento resaltado o el aviso del código.
+                panel.classList.add('izquierda', 'sin-cola');
+                g = panel.getBoundingClientRect();
+                var c2 = { x: g.left, y: g.top, w: g.width, h: g.height };
+                if (choca(c2) && zona && zona.y - 16 - c2.h >= 8) {
                     panel.style.bottom = 'auto';
                     panel.style.top = Math.round(zona.y - 16 - c2.h) + 'px';
                 }
